@@ -31,3 +31,8 @@ Thumbs.db
 
 # Build
 build/
+
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
