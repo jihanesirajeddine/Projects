@@ -8,6 +8,10 @@ from app.schemas.parking import (
     ParkingPlaceResponse,
     ParkingStatusResponse,
 )
+from app.services.mqtt_service import (
+    start_mqtt_service,
+    stop_mqtt_service,
+)
 
 router = APIRouter(
     prefix="/api/v1/parking",

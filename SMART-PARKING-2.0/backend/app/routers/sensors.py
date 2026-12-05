@@ -5,6 +5,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.sensor_reading import SensorReading
 from app.schemas.sensor import SensorReadingResponse
+from app.services.mqtt_service import (
+    start_mqtt_service,
+    stop_mqtt_service,
+)
 
 router = APIRouter(
     prefix="/api/v1/sensors",

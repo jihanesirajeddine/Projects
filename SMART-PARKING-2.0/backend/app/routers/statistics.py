@@ -6,6 +6,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.parking_place import ParkingPlace
 from app.schemas.statistics import ParkingStatisticsResponse
+from app.services.mqtt_service import (
+    start_mqtt_service,
+    stop_mqtt_service,
+)
 
 router = APIRouter(
     prefix="/api/v1/statistics",

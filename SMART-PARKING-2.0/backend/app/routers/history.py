@@ -5,6 +5,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.parking_event import ParkingEvent
 from app.schemas.history import ParkingEventResponse
+from app.services.mqtt_service import (
+    start_mqtt_service,
+    stop_mqtt_service,
+)
 
 router = APIRouter(
     prefix="/api/v1/parking/history",
