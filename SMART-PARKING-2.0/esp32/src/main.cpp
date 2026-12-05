@@ -6,6 +6,7 @@
 #include "barriers/servo.h"
 #include "display/lcd.h"
 #include "communication/wifi.h"
+#include "communication/mqtt_client.h"
 
 // =====================================
 // 1. PARAMETRES DU PARKING
@@ -100,36 +101,56 @@ void setup() {
     // Initialisation WiFi
     initWiFi();
 
+    // Initialisation MQTT
+    initMQTT();
 }
 
 // =====================================
 // 5. BOUCLE PRINCIPALE
 // =====================================
 
+
 void loop() {
 
-    // Lecture des huit capteurs
+    // 1. Maintenir la connexion Wi-Fi
+    maintainWiFiConnection();
+
+    // 2. Maintenir la connexion MQTT
+    maintainMQTT();
+
+    // 3. Lecture des capteurs
     readAllSensors();
 
-    // Calcul des places
+    // 4. Calcul des places
     updateParking();
 
-    // Controle des barrieres
+    // 5. Controle des barrieres
     controlBarriers(distances, freePlaces);
 
-    // Actualisation LCD
+    // 6. Actualisation LCD
     updateLCD(
         freePlaces,
         occupiedPlaces,
         occupied
     );
 
-    // Affichage serie
+    // 7. Publication MQTT toutes les 2 secondes
+    static unsigned long lastPublish = 0;
+
+    if (millis() - lastPublish >= 2000) {
+
+        lastPublish = millis();
+
+        publishParkingData(
+            freePlaces,
+            occupiedPlaces,
+            occupied,
+            distances
+        );
+    }
+
+    // 8. Affichage serie
     printSerial();
 
     delay(300);
-
-    // Surveillance connexion WiFi
-    maintainWiFiConnection();
-
 }
