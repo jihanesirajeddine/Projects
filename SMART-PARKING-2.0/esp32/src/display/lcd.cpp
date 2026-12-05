@@ -49,6 +49,7 @@ void clearLCD() {
 // 5. AFFICHAGE DU PARKING
 // =====================================
 
+
 void updateLCD(
     int freePlaces,
     int occupiedPlaces,
@@ -59,13 +60,24 @@ void updateLCD(
     lcd.setCursor(0, 0);
     lcd.print("SMART PARKING 2.0  ");
 
-    // Ligne 2 : statistiques
+    // Ligne 2 : message selon disponibilite
     lcd.setCursor(0, 1);
-    lcd.print("FREE:");
-    lcd.print(freePlaces);
-    lcd.print("  OCC:");
-    lcd.print(occupiedPlaces);
-    lcd.print("       ");
+
+    if (freePlaces == 0) {
+
+        lcd.print("  PARKING FULL!    ");
+
+    }
+    else {
+
+        lcd.print("FREE:");
+        lcd.print(freePlaces);
+
+        lcd.print(" OCC:");
+        lcd.print(occupiedPlaces);
+
+        lcd.print("       ");
+    }
 
     // Ligne 3 : places 1, 2 et 3
     lcd.setCursor(0, 2);
