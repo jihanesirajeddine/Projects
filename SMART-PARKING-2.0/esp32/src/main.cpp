@@ -109,32 +109,24 @@ void setup() {
 // 5. BOUCLE PRINCIPALE
 // =====================================
 
-
 void loop() {
 
-    // 1. Maintenir la connexion Wi-Fi
     maintainWiFiConnection();
 
-    // 2. Maintenir la connexion MQTT
     maintainMQTT();
 
-    // 3. Lecture des capteurs
     readAllSensors();
 
-    // 4. Calcul des places
     updateParking();
 
-    // 5. Controle des barrieres
     controlBarriers(distances, freePlaces);
 
-    // 6. Actualisation LCD
     updateLCD(
         freePlaces,
         occupiedPlaces,
         occupied
     );
 
-    // 7. Publication MQTT toutes les 2 secondes
     static unsigned long lastPublish = 0;
 
     if (millis() - lastPublish >= 2000) {
@@ -149,7 +141,6 @@ void loop() {
         );
     }
 
-    // 8. Affichage serie
     printSerial();
 
     delay(300);

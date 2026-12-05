@@ -3,15 +3,17 @@
 
 #include <WiFi.h>
 #include <PubSubClient.h>
-#include <stdio.h>
+#include <ArduinoJson.h>
 #include <string.h>
+
+#include "barriers/servo.h"
 
 // =====================================
 // 1. CONFIGURATION BROKER
 // =====================================
 
-// true  : simulation Wokwi
-// false : ESP32 physique + Docker
+// true  = Wokwi / HiveMQ
+// false = ESP32 physique / Docker
 
 #define MQTT_USE_WOKWI_BROKER true
 
@@ -46,6 +48,15 @@ const char* TOPIC_BARRIERS =
 const char* TOPIC_AVAILABILITY =
     "smartparking2/demo/system/availability";
 
+const char* TOPIC_ENTRY_SET =
+    "smartparking2/demo/barriers/entry/set";
+
+const char* TOPIC_EXIT_SET =
+    "smartparking2/demo/barriers/exit/set";
+
+const char* TOPIC_MODE =
+    "smartparking2/demo/barriers/mode";
+
 // =====================================
 // 3. CLIENT MQTT
 // =====================================
@@ -54,13 +65,186 @@ WiFiClient wifiClient;
 
 PubSubClient mqttClient(wifiClient);
 
+static int latestFreePlaces = 0;
+
 // =====================================
-// 4. INITIALISATION
+// 4. PUBLICATION ETAT DES BARRIERES
+// =====================================
+
+void publishBarrierStatus() {
+
+    if (!mqttClient.connected()) {
+        return;
+    }
+
+    StaticJsonDocument<256> doc;
+
+    doc["entry"] =
+        isEntryBarrierOpen() ? "OPEN" : "CLOSED";
+
+    doc["exit"] =
+        isExitBarrierOpen() ? "OPEN" : "CLOSED";
+
+    doc["mode"] =
+        getBarrierMode() == MODE_AUTO
+        ? "AUTO"
+        : "MANUAL";
+
+    char payload[256];
+
+    serializeJson(doc, payload, sizeof(payload));
+
+    mqttClient.publish(
+        TOPIC_BARRIERS,
+        payload,
+        true
+    );
+}
+
+// =====================================
+// 5. TRAITEMENT DES COMMANDES MQTT
+// =====================================
+
+void mqttCallback(
+    char* topic,
+    byte* payload,
+    unsigned int length
+) {
+
+    Serial.println();
+    Serial.println("===== MQTT COMMAND RECEIVED =====");
+
+    Serial.print("Topic: ");
+    Serial.println(topic);
+
+    // Conversion payload en texte
+    char message[256];
+
+    if (length >= sizeof(message)) {
+        Serial.println("ERROR: Message too large");
+        return;
+    }
+
+    memcpy(message, payload, length);
+    message[length] = '\0';
+
+    Serial.print("Payload: ");
+    Serial.println(message);
+
+    // Analyse JSON
+    StaticJsonDocument<256> doc;
+
+    DeserializationError error =
+        deserializeJson(doc, message);
+
+    if (error) {
+
+        Serial.println("ERROR: Invalid JSON");
+        return;
+    }
+
+    // =================================
+    // COMMANDE MODE
+    // =================================
+
+    if (strcmp(topic, TOPIC_MODE) == 0) {
+
+        const char* mode = doc["mode"];
+
+        if (mode == nullptr) {
+            Serial.println("ERROR: Missing mode");
+            return;
+        }
+
+        if (strcmp(mode, "AUTO") == 0) {
+
+            setBarrierMode(MODE_AUTO);
+
+        }
+        else if (strcmp(mode, "MANUAL") == 0) {
+
+            setBarrierMode(MODE_MANUAL);
+
+        }
+        else {
+
+            Serial.println("ERROR: Unknown mode");
+            return;
+        }
+
+        publishBarrierStatus();
+
+        return;
+    }
+
+    // =================================
+    // COMMANDES BARRIERES
+    // =================================
+
+    const char* action = doc["action"];
+
+    if (action == nullptr) {
+        Serial.println("ERROR: Missing action");
+        return;
+    }
+
+    bool open;
+
+    if (strcmp(action, "OPEN") == 0) {
+
+        open = true;
+
+    }
+    else if (strcmp(action, "CLOSE") == 0) {
+
+        open = false;
+
+    }
+    else {
+
+        Serial.println("ERROR: Unknown action");
+        return;
+    }
+
+    bool accepted = false;
+
+    if (strcmp(topic, TOPIC_ENTRY_SET) == 0) {
+
+        accepted = commandEntryBarrier(
+            open,
+            latestFreePlaces
+        );
+
+    }
+    else if (strcmp(topic, TOPIC_EXIT_SET) == 0) {
+
+        commandExitBarrier(open);
+
+        accepted = getBarrierMode() == MODE_MANUAL;
+
+    }
+
+    Serial.println(
+        accepted
+        ? "COMMAND ACCEPTED"
+        : "COMMAND REJECTED"
+    );
+
+    publishBarrierStatus();
+}
+
+// =====================================
+// 6. INITIALISATION MQTT
 // =====================================
 
 void initMQTT() {
 
-    mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
+    mqttClient.setServer(
+        MQTT_SERVER,
+        MQTT_PORT
+    );
+
+    mqttClient.setCallback(mqttCallback);
 
     mqttClient.setBufferSize(1024);
 
@@ -75,7 +259,7 @@ void initMQTT() {
 }
 
 // =====================================
-// 5. VERIFICATION
+// 7. VERIFICATION CONNEXION
 // =====================================
 
 bool isMQTTConnected() {
@@ -84,9 +268,8 @@ bool isMQTTConnected() {
 }
 
 // =====================================
-// 6. CONNEXION AU BROKER
+// 8. CONNEXION ET RECONNEXION
 // =====================================
-
 
 void maintainMQTT() {
 
@@ -94,13 +277,13 @@ void maintainMQTT() {
         return;
     }
 
-    // Traitement MQTT lorsque connecté
     if (mqttClient.connected()) {
+
         mqttClient.loop();
+
         return;
     }
 
-    // Attendre 5 secondes entre les tentatives
     static unsigned long lastAttempt = 0;
 
     if (millis() - lastAttempt < 5000) {
@@ -109,8 +292,7 @@ void maintainMQTT() {
 
     lastAttempt = millis();
 
-    Serial.println("MQTT disconnected!");
-    Serial.println("Connecting to broker...");
+    Serial.println("Connecting to MQTT...");
 
     if (mqttClient.connect(
             MQTT_CLIENT_ID,
@@ -120,7 +302,7 @@ void maintainMQTT() {
             "offline"
         )) {
 
-        Serial.println("MQTT connected!");
+        Serial.println("MQTT CONNECTED!");
 
         mqttClient.publish(
             TOPIC_AVAILABILITY,
@@ -128,16 +310,25 @@ void maintainMQTT() {
             true
         );
 
-    } else {
+        // Souscriptions
+        mqttClient.subscribe(TOPIC_ENTRY_SET);
+        mqttClient.subscribe(TOPIC_EXIT_SET);
+        mqttClient.subscribe(TOPIC_MODE);
 
-        Serial.print("MQTT connection failed. State: ");
+        Serial.println("MQTT SUBSCRIPTIONS ACTIVE");
+
+        publishBarrierStatus();
+
+    }
+    else {
+
+        Serial.print("MQTT ERROR: ");
         Serial.println(mqttClient.state());
     }
 }
 
-
 // =====================================
-// 7. PUBLICATION DES DONNEES
+// 9. PUBLICATION PARKING
 // =====================================
 
 void publishParkingData(
@@ -147,92 +338,70 @@ void publishParkingData(
     const float distances[NB_CAPTEURS]
 ) {
 
+    latestFreePlaces = freePlaces;
+
     if (!mqttClient.connected()) {
         return;
     }
 
-    char payload[1024];
+    StaticJsonDocument<512> parkingDoc;
 
-    char parking[256] = {0};
+    parkingDoc["free_places"] = freePlaces;
+    parkingDoc["occupied_places"] = occupiedPlaces;
+    parkingDoc["total_places"] = NB_PLACES;
 
-    // Construction des places
+    JsonObject places =
+        parkingDoc.createNestedObject("places");
+
     for (int i = 0; i < NB_PLACES; i++) {
 
-        char item[32];
+        char key[8];
 
-        snprintf(
-            item,
-            sizeof(item),
-            "%s\"P%d\":\"%s\"",
-            i == 0 ? "" : ",",
-            i + 1,
-            occupied[i] ? "occupied" : "free"
-        );
+        snprintf(key, sizeof(key), "P%d", i + 1);
 
-        strncat(
-            parking,
-            item,
-            sizeof(parking) - strlen(parking) - 1
-        );
+        places[key] =
+            occupied[i] ? "occupied" : "free";
     }
 
-    // Construction du JSON
-    snprintf(
-        payload,
-        sizeof(payload),
-        "{"
-        "\"free_places\":%d,"
-        "\"occupied_places\":%d,"
-        "\"total_places\":%d,"
-        "\"places\":{%s}"
-        "}",
-        freePlaces,
-        occupiedPlaces,
-        NB_PLACES,
-        parking
+    char parkingPayload[512];
+
+    serializeJson(
+        parkingDoc,
+        parkingPayload,
+        sizeof(parkingPayload)
     );
 
     mqttClient.publish(
         TOPIC_STATUS,
-        payload
+        parkingPayload
     );
 
-    // Publication des distances
-    char sensorPayload[512] = {0};
+    // Distances capteurs
+    StaticJsonDocument<384> sensorDoc;
+
+    JsonArray distancesArray =
+        sensorDoc.createNestedArray("distances");
 
     for (int i = 0; i < NB_CAPTEURS; i++) {
 
-        char item[48];
-
-        snprintf(
-            item,
-            sizeof(item),
-            "%s%.2f",
-            i == 0 ? "" : ",",
-            distances[i]
-        );
-
-        strncat(
-            sensorPayload,
-            item,
-            sizeof(sensorPayload) -
-                strlen(sensorPayload) - 1
-        );
+        distancesArray.add(distances[i]);
     }
 
-    char sensorJSON[600];
+    char sensorPayload[512];
 
-    snprintf(
-        sensorJSON,
-        sizeof(sensorJSON),
-        "{\"distances\":[%s]}",
-        sensorPayload
+    serializeJson(
+        sensorDoc,
+        sensorPayload,
+        sizeof(sensorPayload)
     );
 
     mqttClient.publish(
         TOPIC_SENSORS,
-        sensorJSON
+        sensorPayload
     );
+
+    // Etat des barrieres
+    publishBarrierStatus();
 
     Serial.println("MQTT DATA PUBLISHED");
 }

@@ -5,13 +5,16 @@
 #include <Arduino.h>
 #include "pins.h"
 
-// Initialisation du client MQTT
+// Initialisation MQTT
 void initMQTT();
 
-// Connexion et reconnexion au broker
+// Connexion et traitement des messages
 void maintainMQTT();
 
-// Publication des informations du parking
+// Vérification connexion
+bool isMQTTConnected();
+
+// Publication des données du parking
 void publishParkingData(
     int freePlaces,
     int occupiedPlaces,
@@ -19,6 +22,7 @@ void publishParkingData(
     const float distances[NB_CAPTEURS]
 );
 
-bool isMQTTConnected();
+// Publication des états des barrières
+void publishBarrierStatus();
 
 #endif
