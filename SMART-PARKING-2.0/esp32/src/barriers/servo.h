@@ -5,13 +5,31 @@
 #include <Arduino.h>
 #include "pins.h"
 
-// Initialisation des deux servomoteurs
+// Modes de fonctionnement
+enum BarrierMode {
+    MODE_AUTO,
+    MODE_MANUAL
+};
+
+// Initialisation
 void initServos();
 
-// Gestion des barrieres d'entree et de sortie
+// Contrôle automatique
 void controlBarriers(
     const float distances[NB_CAPTEURS],
     int freePlaces
 );
+
+// Gestion du mode
+void setBarrierMode(BarrierMode mode);
+BarrierMode getBarrierMode();
+
+// Commandes distantes
+bool commandEntryBarrier(bool open, int freePlaces);
+void commandExitBarrier(bool open);
+
+// Consultation de l'état
+bool isEntryBarrierOpen();
+bool isExitBarrierOpen();
 
 #endif
