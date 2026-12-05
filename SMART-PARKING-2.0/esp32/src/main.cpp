@@ -2,10 +2,10 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
-#include <ESP32Servo.h>
 
 #include "pins.h"
 #include "sensors/ultrasonic.h"
+#include "barriers/servo.h"
 
 // =====================================
 // 1. LCD
@@ -14,24 +14,10 @@
 LiquidCrystal_I2C lcd(0x27, 20, 4);
 
 // =====================================
-// 2. SERVOMOTEURS
-// =====================================
-
-Servo servoEntry;
-Servo servoExit;
-
-const int SERVO_ENTRY = 4;
-const int SERVO_EXIT = 5;
-
-const int CLOSED = 0;
-const int OPEN = 90;
-
-// =====================================
-// 3. PARAMETRES
+// 2. PARAMETRES DU PARKING
 // =====================================
 
 const float PARKING_THRESHOLD = 15.0;
-const float GATE_THRESHOLD = 20.0;
 
 bool occupied[NB_PLACES];
 
@@ -39,7 +25,7 @@ int freePlaces = 0;
 int occupiedPlaces = 0;
 
 // =====================================
-// 4. GESTION DES SIX PLACES
+// 3. GESTION DES SIX PLACES
 // =====================================
 
 void updateParking() {
@@ -63,38 +49,7 @@ void updateParking() {
 }
 
 // =====================================
-// 5. CONTROLE DES BARRIERES
-// =====================================
-
-void controlBarriers() {
-
-    bool carAtEntry =
-        distances[6] > 0 &&
-        distances[6] < GATE_THRESHOLD;
-
-    bool carAtExit =
-        distances[7] > 0 &&
-        distances[7] < GATE_THRESHOLD;
-
-    // Barriere entree
-    if (carAtEntry && freePlaces > 0) {
-        servoEntry.write(OPEN);
-    }
-    else {
-        servoEntry.write(CLOSED);
-    }
-
-    // Barriere sortie
-    if (carAtExit) {
-        servoExit.write(OPEN);
-    }
-    else {
-        servoExit.write(CLOSED);
-    }
-}
-
-// =====================================
-// 6. AFFICHAGE LCD
+// 4. AFFICHAGE LCD
 // =====================================
 
 void updateLCD() {
@@ -135,7 +90,7 @@ void updateLCD() {
 }
 
 // =====================================
-// 7. AFFICHAGE SERIE
+// 5. AFFICHAGE SERIE
 // =====================================
 
 void printSerial() {
@@ -165,14 +120,14 @@ void printSerial() {
 }
 
 // =====================================
-// 8. INITIALISATION
+// 6. INITIALISATION
 // =====================================
 
 void setup() {
 
     Serial.begin(115200);
 
-    // Initialisation des 8 capteurs HC-SR04
+    // Initialisation des capteurs
     initUltrasonicSensors();
 
     // Initialisation I2C
@@ -188,15 +143,8 @@ void setup() {
     lcd.setCursor(0, 1);
     lcd.print("SYSTEM STARTING");
 
-    // Initialisation servomoteurs
-    servoEntry.setPeriodHertz(50);
-    servoExit.setPeriodHertz(50);
-
-    servoEntry.attach(SERVO_ENTRY, 500, 2400);
-    servoExit.attach(SERVO_EXIT, 500, 2400);
-
-    servoEntry.write(CLOSED);
-    servoExit.write(CLOSED);
+    // Initialisation des barrieres
+    initServos();
 
     delay(1500);
 
@@ -206,24 +154,24 @@ void setup() {
 }
 
 // =====================================
-// 9. BOUCLE PRINCIPALE
+// 7. BOUCLE PRINCIPALE
 // =====================================
 
 void loop() {
 
-    // Lecture des 8 capteurs
+    // Lecture des huit capteurs
     readAllSensors();
 
-    // Mise a jour des places
+    // Calcul des places disponibles
     updateParking();
 
     // Controle des barrieres
-    controlBarriers();
+    controlBarriers(distances, freePlaces);
 
-    // Affichage LCD
+    // Actualisation du LCD
     updateLCD();
 
-    // Affichage moniteur serie
+    // Affichage des informations
     printSerial();
 
     delay(300);
