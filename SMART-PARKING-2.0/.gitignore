@@ -36,3 +36,7 @@ build/
 .pio/
 .pioenvs/
 .piolibdeps/
+
+# MQTT runtime data
+mqtt/data/
+mqtt/log/
