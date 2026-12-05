@@ -5,6 +5,7 @@
 #include "sensors/ultrasonic.h"
 #include "barriers/servo.h"
 #include "display/lcd.h"
+#include "communication/wifi.h"
 
 // =====================================
 // 1. PARAMETRES DU PARKING
@@ -95,6 +96,10 @@ void setup() {
     clearLCD();
 
     Serial.println("SYSTEM INITIALIZED");
+
+    // Initialisation WiFi
+    initWiFi();
+
 }
 
 // =====================================
@@ -123,4 +128,8 @@ void loop() {
     printSerial();
 
     delay(300);
+
+    // Surveillance connexion WiFi
+    maintainWiFiConnection();
+
 }
