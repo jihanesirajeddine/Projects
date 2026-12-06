@@ -43,9 +43,13 @@ def on_connect(client, userdata, flags, reason_code, properties):
 # 2. TRAITEMENT DU PARKING
 # ==========================================
 
+
 def process_parking_data(db, data):
 
     places = data.get("places", {})
+
+    if not isinstance(places, dict):
+        raise ValueError("Invalid parking places format")
 
     now = datetime.now(timezone.utc)
 
@@ -54,6 +58,12 @@ def process_parking_data(db, data):
         if new_status not in ("free", "occupied"):
             logger.warning("Invalid parking status: %s", new_status)
             continue
+
+        # Mapping between parking status and event type
+        event_type = (
+            "occupied" if new_status == "occupied"
+            else "freed"
+        )
 
         place = (
             db.query(ParkingPlace)
@@ -71,13 +81,12 @@ def process_parking_data(db, data):
             )
 
             db.add(place)
-
             db.flush()
 
             db.add(
                 ParkingEvent(
                     place_code=place_code,
-                    event_type=new_status,
+                    event_type=event_type,
                     occurred_at=now,
                 )
             )
@@ -92,7 +101,7 @@ def process_parking_data(db, data):
                 db.add(
                     ParkingEvent(
                         place_code=place_code,
-                        event_type=new_status,
+                        event_type=event_type,
                         occurred_at=now,
                     )
                 )
