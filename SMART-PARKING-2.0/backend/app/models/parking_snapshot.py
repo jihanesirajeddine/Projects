@@ -9,7 +9,11 @@ class ParkingSnapshot(Base):
 
     id = Column(BigInteger, primary_key=True, index=True)
 
-    total_places = Column(Integer, nullable=False, default=6)
+    total_places = Column(
+        Integer,
+        nullable=False,
+        default=4
+    )
 
     free_places = Column(Integer, nullable=False)
 

@@ -9,6 +9,9 @@
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
 
+// Intervalle entre les tentatives
+static constexpr unsigned long WIFI_RECONNECT_INTERVAL = 5000;
+
 // =====================================
 // 2. INITIALISATION WIFI
 // =====================================
@@ -19,6 +22,8 @@ void initWiFi() {
     Serial.println("===== WIFI INITIALIZATION =====");
 
     WiFi.mode(WIFI_STA);
+
+    WiFi.setAutoReconnect(true);
 
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
@@ -67,12 +72,25 @@ bool isWiFiConnected() {
 
 void maintainWiFiConnection() {
 
-    if (!isWiFiConnected()) {
+    static unsigned long lastReconnectAttempt = 0;
 
-        Serial.println("WiFi disconnected!");
-        Serial.println("Reconnecting...");
-
-        WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    // WiFi deja connecte
+    if (isWiFiConnected()) {
+        return;
     }
+
+    // Eviter les tentatives repetitives
+    if (millis() - lastReconnectAttempt <
+        WIFI_RECONNECT_INTERVAL) {
+
+        return;
+    }
+
+    lastReconnectAttempt = millis();
+
+    Serial.println("WiFi disconnected!");
+    Serial.println("Reconnecting to WiFi...");
+
+    // Lancer une nouvelle tentative
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
