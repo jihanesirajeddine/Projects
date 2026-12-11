@@ -15,7 +15,7 @@ constexpr uint8_t NB_PLACES = 4;
 // Valeur temporaire : les tableaux de ultrasonic.cpp
 // contiennent encore 8 broches.
 // Nous passerons à 6 lors de leur adaptation.
-constexpr uint8_t NB_CAPTEURS = 8;
+constexpr uint8_t NB_CAPTEURS = 6;
 
 // =====================================
 // DECLARATION DES BROCHES

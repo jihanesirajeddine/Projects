@@ -20,7 +20,7 @@ int freePlaces = 0;
 int occupiedPlaces = 0;
 
 // =====================================
-// 2. GESTION DES SIX PLACES
+// 2. GESTION DES QUATRE PLACES
 // =====================================
 
 void updateParking() {

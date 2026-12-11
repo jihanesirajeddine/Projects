@@ -1,19 +1,42 @@
 
 #include "ultrasonic.h"
 
-// GPIO configuration
+// =====================================
+// 1. GPIO CONFIGURATION
+// =====================================
+
+// 4 capteurs pour les places
+// 1 capteur pour l'entree
+// 1 capteur pour la sortie
+
 const uint8_t trigPins[NB_CAPTEURS] = {
-    13, 14, 16, 17, 18, 19, 23, 25
+    13,  // P1
+    14,  // P2
+    16,  // P3
+    17,  // P4
+    23,  // Entry barrier
+    25   // Exit barrier
 };
 
 const uint8_t echoPins[NB_CAPTEURS] = {
-    34, 35, 36, 39, 32, 33, 27, 26
+    34,  // P1
+    35,  // P2
+    36,  // P3
+    39,  // P4
+    27,  // Entry barrier
+    26   // Exit barrier
 };
 
-// Distance measurements
+// =====================================
+// 2. DISTANCE MEASUREMENTS
+// =====================================
+
 float distances[NB_CAPTEURS];
 
-// Initialize sensors
+// =====================================
+// 3. INITIALIZE SENSORS
+// =====================================
+
 void initUltrasonicSensors() {
 
     for (int i = 0; i < NB_CAPTEURS; i++) {
@@ -25,7 +48,10 @@ void initUltrasonicSensors() {
     }
 }
 
-// Measure distance
+// =====================================
+// 4. MEASURE DISTANCE
+// =====================================
+
 float measureDistance(uint8_t trig, uint8_t echo) {
 
     digitalWrite(trig, LOW);
@@ -45,7 +71,10 @@ float measureDistance(uint8_t trig, uint8_t echo) {
     return (duration * 0.0343) / 2.0;
 }
 
-// Read all eight sensors
+// =====================================
+// 5. READ ALL SIX SENSORS
+// =====================================
+
 void readAllSensors() {
 
     for (int i = 0; i < NB_CAPTEURS; i++) {

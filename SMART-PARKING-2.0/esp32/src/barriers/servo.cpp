@@ -16,12 +16,16 @@ static Servo servoExit;
 static constexpr uint8_t SERVO_ENTRY = 4;
 static constexpr uint8_t SERVO_EXIT = 5;
 
+// Indices des capteurs des barrieres
+static constexpr uint8_t ENTRY_SENSOR_INDEX = 4;
+static constexpr uint8_t EXIT_SENSOR_INDEX = 5;
+
 static constexpr int CLOSED = 0;
 static constexpr int OPEN = 90;
 
 static constexpr float GATE_THRESHOLD = 20.0;
 
-// Durée maximale d'une commande distante
+// Duree maximale d'une commande distante
 static constexpr unsigned long MANUAL_TIMEOUT = 10000;
 
 // =====================================
@@ -101,7 +105,7 @@ void setBarrierMode(BarrierMode mode) {
 
     currentMode = mode;
 
-    // Réinitialiser les commandes précédentes
+    // Reinitialiser les commandes precedentes
     entryCommandActive = false;
     exitCommandActive = false;
 
@@ -113,7 +117,7 @@ void setBarrierMode(BarrierMode mode) {
 
         Serial.println("BARRIER MODE: MANUAL");
 
-        // Sécurité : fermeture lors du changement de mode
+        // Securite : fermeture lors du changement de mode
         setEntryServo(false);
         setExitServo(false);
     }
@@ -133,7 +137,7 @@ bool commandEntryBarrier(bool open, int freePlaces) {
         return false;
     }
 
-    // Interdire l'entrée si parking complet
+    // Interdire l'entree si parking complet
     if (open && freePlaces <= 0) {
 
         Serial.println("ENTRY DENIED: PARKING FULL");
@@ -191,16 +195,20 @@ void controlBarriers(
     // Mode automatique
     if (currentMode == MODE_AUTO) {
 
+        // Detection vehicule a l'entree
         bool carAtEntry =
-            distances[6] > 0 &&
-            distances[6] < GATE_THRESHOLD;
+            distances[ENTRY_SENSOR_INDEX] > 0 &&
+            distances[ENTRY_SENSOR_INDEX] < GATE_THRESHOLD;
 
+        // Detection vehicule a la sortie
         bool carAtExit =
-            distances[7] > 0 &&
-            distances[7] < GATE_THRESHOLD;
+            distances[EXIT_SENSOR_INDEX] > 0 &&
+            distances[EXIT_SENSOR_INDEX] < GATE_THRESHOLD;
 
+        // Ouvrir l'entree uniquement si une place est disponible
         setEntryServo(carAtEntry && freePlaces > 0);
 
+        // Ouvrir la sortie si un vehicule est detecte
         setExitServo(carAtExit);
 
         return;
