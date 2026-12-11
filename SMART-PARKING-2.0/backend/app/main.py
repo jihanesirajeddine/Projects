@@ -1,16 +1,22 @@
 
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI, HTTPException
 
 from app.config import settings
 from app.database import test_database_connection
+
+# =====================================
+# MQTT SERVICE
+# =====================================
 
 from app.services.mqtt_service import (
     start_mqtt_service,
     stop_mqtt_service,
     is_mqtt_connected,
 )
+
+# =====================================
+# API ROUTERS
+# =====================================
 
 from app.routers.parking import router as parking_router
 from app.routers.sensors import router as sensors_router
@@ -19,56 +25,67 @@ from app.routers.statistics import router as statistics_router
 
 
 # =====================================
-# 1. LIFESPAN
+# INITIALISATION FASTAPI
 # =====================================
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+app = FastAPI(
+
+    title=settings.APP_NAME,
+
+    version=settings.APP_VERSION,
+
+    description="SMART PARKING 2.0 Backend API"
+)
+
+
+# =====================================
+# ENREGISTREMENT DES ROUTERS
+# =====================================
+
+app.include_router(parking_router)
+
+app.include_router(sensors_router)
+
+app.include_router(history_router)
+
+app.include_router(statistics_router)
+
+
+# =====================================
+# MQTT STARTUP / SHUTDOWN
+# =====================================
+
+@app.on_event("startup")
+def startup_event():
 
     start_mqtt_service()
 
-    yield
+
+@app.on_event("shutdown")
+def shutdown_event():
 
     stop_mqtt_service()
 
 
 # =====================================
-# 2. INITIALISATION FASTAPI
-# =====================================
-
-app = FastAPI(
-    title=settings.APP_NAME,
-    version=settings.APP_VERSION,
-    description="SMART PARKING 2.0 Backend API",
-    lifespan=lifespan,
-)
-
-
-# =====================================
-# 3. ENREGISTREMENT DES ROUTERS
-# =====================================
-
-app.include_router(parking_router)
-app.include_router(sensors_router)
-app.include_router(history_router)
-app.include_router(statistics_router)
-
-
-# =====================================
-# 4. ROUTE PRINCIPALE
+# ROUTE PRINCIPALE
 # =====================================
 
 @app.get("/")
 def root():
 
     return {
+
         "message": "SMART PARKING 2.0 Backend is running",
+
         "version": settings.APP_VERSION,
+
+        "mqtt_connected": is_mqtt_connected()
     }
 
 
 # =====================================
-# 5. HEALTH CHECK COMPLET
+# HEALTH CHECK
 # =====================================
 
 @app.get("/health")
@@ -78,48 +95,32 @@ def health_check():
 
         result = test_database_connection()
 
-        database_status = "connected"
+        return {
 
-        mqtt_status = (
-            "connected"
-            if is_mqtt_connected()
-            else "disconnected"
-        )
-
-        response = {
-            "application": settings.APP_NAME,
             "status": (
                 "healthy"
-                if mqtt_status == "connected"
+                if is_mqtt_connected()
                 else "degraded"
             ),
-            "database": database_status,
+
+            "database": "connected",
+
+            "mqtt": (
+                "connected"
+                if is_mqtt_connected()
+                else "disconnected"
+            ),
+
             "database_name": result[0],
-            "database_user": result[1],
-            "mqtt": mqtt_status,
-            "mqtt_broker": settings.MQTT_BROKER,
-            "mqtt_port": settings.MQTT_PORT,
+
+            "database_user": result[1]
         }
-
-        if mqtt_status == "disconnected":
-
-            raise HTTPException(
-                status_code=503,
-                detail=response,
-            )
-
-        return response
-
-    except HTTPException:
-        raise
 
     except Exception as error:
 
         raise HTTPException(
+
             status_code=503,
-            detail={
-                "status": "unhealthy",
-                "database": "disconnected",
-                "error": str(error),
-            },
+
+            detail=f"Database connection failed: {str(error)}"
         )
