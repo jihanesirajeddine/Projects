@@ -49,7 +49,6 @@ void clearLCD() {
 // 5. AFFICHAGE DU PARKING
 // =====================================
 
-
 void updateLCD(
     int freePlaces,
     int occupiedPlaces,
@@ -58,14 +57,16 @@ void updateLCD(
 
     // Ligne 1 : titre
     lcd.setCursor(0, 0);
-    lcd.print("SMART PARKING 2.0  ");
+    lcd.print("SMART PARKING 2.0   ");
 
-    // Ligne 2 : message selon disponibilite
+    // Ligne 2 : disponibilite du parking
+    lcd.setCursor(0, 1);
+    lcd.print("                    ");
     lcd.setCursor(0, 1);
 
     if (freePlaces == 0) {
 
-        lcd.print("  PARKING FULL!    ");
+        lcd.print("  PARKING FULL!");
 
     }
     else {
@@ -75,33 +76,53 @@ void updateLCD(
 
         lcd.print(" OCC:");
         lcd.print(occupiedPlaces);
-
-        lcd.print("       ");
     }
 
-    // Ligne 3 : places 1, 2 et 3
+    // Ligne 3 : places P1, P2 et P3
     lcd.setCursor(0, 2);
 
-    for (int i = 0; i < 3; i++) {
+    int firstRowCount = 0;
+
+    for (int i = 0; i < NB_PLACES && i < 3; i++) {
 
         lcd.print("P");
         lcd.print(i + 1);
         lcd.print(":");
         lcd.print(occupied[i] ? "O " : "F ");
+
+        firstRowCount++;
     }
 
-    lcd.print("      ");
+    // Effacer les emplacements non utilises
+    while (firstRowCount < 3) {
 
-    // Ligne 4 : places 4, 5 et 6
+        lcd.print("     ");
+        firstRowCount++;
+    }
+
+    lcd.print("     ");
+
+    // Ligne 4 : place P4
     lcd.setCursor(0, 3);
 
-    for (int i = 3; i < 6; i++) {
+    int secondRowCount = 0;
+
+    for (int i = 3; i < NB_PLACES && i < 6; i++) {
 
         lcd.print("P");
         lcd.print(i + 1);
         lcd.print(":");
         lcd.print(occupied[i] ? "O " : "F ");
+
+        secondRowCount++;
     }
 
-    lcd.print("      ");
+    // Effacer les emplacements non utilises
+    while (secondRowCount < 3) {
+
+        lcd.print("     ");
+        secondRowCount++;
+    }
+
+    lcd.print("     ");
 }

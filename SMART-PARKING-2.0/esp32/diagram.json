@@ -29,50 +29,30 @@
     },
     {
       "type": "wokwi-hc-sr04",
-      "id": "ultrasonic1",
-      "top": -252.7,
-      "left": 654.7,
-      "rotate": 270,
-      "attrs": { "distance": "2" }
-    },
-    {
-      "type": "wokwi-hc-sr04",
       "id": "ultrasonic2",
-      "top": -51.1,
-      "left": 654.7,
-      "rotate": 270,
-      "attrs": { "distance": "2" }
-    },
-    {
-      "type": "wokwi-hc-sr04",
-      "id": "ultrasonic3",
-      "top": -444.7,
-      "left": 654.7,
-      "rotate": 270,
+      "top": -401.7,
+      "left": 447.1,
       "attrs": { "distance": "2" }
     },
     {
       "type": "wokwi-hc-sr04",
       "id": "ultrasonic4",
-      "top": -33.3,
-      "left": -546.3,
-      "rotate": 90,
+      "top": -401.7,
+      "left": -407.3,
       "attrs": { "distance": "2" }
     },
     {
       "type": "wokwi-hc-sr04",
       "id": "ultrasonic5",
-      "top": -225.3,
-      "left": -546.3,
-      "rotate": 90,
+      "top": -407.7,
+      "left": -133.5,
       "attrs": { "distance": "2" }
     },
     {
       "type": "wokwi-hc-sr04",
       "id": "ultrasonic6",
-      "top": -426.9,
-      "left": -546.3,
-      "rotate": 90,
+      "top": -401.7,
+      "left": 178.3,
       "attrs": { "distance": "2" }
     },
     {
@@ -108,10 +88,6 @@
     ],
     [ "ultrasonic2:TRIG", "esp:17", "green", [ "h19.2", "v154", "h-604.8", "v-172.8" ] ],
     [ "ultrasonic2:ECHO", "esp:VN", "green", [ "h28.8", "v202.4", "h-825.6", "v-19.2" ] ],
-    [ "ultrasonic1:TRIG", "esp:18", "green", [ "h38.4", "v365.2", "h-614.4", "v-144" ] ],
-    [ "ultrasonic1:ECHO", "esp:32", "green", [ "h48", "v384.8", "h-864", "v-105.6" ] ],
-    [ "ultrasonic3:TRIG", "esp:19", "green", [ "h57.6", "v538", "h-614.4", "v-153.6" ] ],
-    [ "ultrasonic3:ECHO", "esp:33", "green", [ "h57.6", "v605.6", "h-892.8", "v-192" ] ],
     [ "ultrasonic7:TRIG", "esp:23", "green", [ "h-28.8", "v-624.4", "h0", "v-38.4" ] ],
     [ "ultrasonic7:ECHO", "esp:27", "green", [ "h-38.4", "v-394.4", "h-480", "v-192" ] ],
     [ "ultrasonic8:TRIG", "esp:25", "green", [ "h-19.2", "v-86.8" ] ],
