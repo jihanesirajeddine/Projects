@@ -24,6 +24,9 @@ from app.routers.history import router as history_router
 from app.routers.statistics import router as statistics_router
 from app.routers.barriers import router as barriers_router
 from app.routers.reservations import router as reservations_router
+from app.routers.sessions import (
+    router as sessions_router
+)
 
 # =====================================
 # INITIALISATION FASTAPI
@@ -69,6 +72,8 @@ app.include_router(statistics_router)
 app.include_router(barriers_router)
 
 app.include_router(reservations_router)
+
+app.include_router(sessions_router)
 
 # =====================================
 # MQTT STARTUP / SHUTDOWN

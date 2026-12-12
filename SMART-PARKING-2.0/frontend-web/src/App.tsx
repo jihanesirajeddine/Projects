@@ -36,7 +36,7 @@ import ParkingPage from "./pages/ParkingPage";
 import SensorsPage from "./pages/SensorsPage";
 import BarriersPage from "./pages/BarriersPage";
 import ReservationsPage from "./pages/ReservationsPage";
-
+import SessionsPage from "./pages/SessionsPage"; 
 import "./App.css";
 
 interface ParkingStatistics {
@@ -883,6 +883,10 @@ function App() {
           ) : activePage === "Reservations" ? (
 
             <ReservationsPage />
+
+          ) : activePage === "Sessions" ? (
+
+            <SessionsPage />
 
           ) : (
 
