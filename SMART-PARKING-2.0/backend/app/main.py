@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -23,7 +22,8 @@ from app.routers.parking import router as parking_router
 from app.routers.sensors import router as sensors_router
 from app.routers.history import router as history_router
 from app.routers.statistics import router as statistics_router
-
+from app.routers.barriers import router as barriers_router
+from app.routers.reservations import router as reservations_router
 
 # =====================================
 # INITIALISATION FASTAPI
@@ -66,6 +66,9 @@ app.include_router(history_router)
 
 app.include_router(statistics_router)
 
+app.include_router(barriers_router)
+
+app.include_router(reservations_router)
 
 # =====================================
 # MQTT STARTUP / SHUTDOWN

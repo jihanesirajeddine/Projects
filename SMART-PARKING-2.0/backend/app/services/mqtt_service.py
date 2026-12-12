@@ -1,4 +1,3 @@
-
 import json
 import logging
 import math
@@ -43,6 +42,58 @@ def is_mqtt_connected():
         mqtt_client is not None
         and mqtt_client.is_connected()
     )
+
+
+# ==========================================
+# PUBLICATION DES COMMANDES MQTT
+# ==========================================
+
+def get_mqtt_topic(suffix: str) -> str:
+
+    """Build a device topic from the configured wildcard subscription."""
+
+    prefix = settings.MQTT_TOPIC.strip().rstrip("/")
+
+    if prefix.endswith("/#"):
+        prefix = prefix[:-2]
+    elif prefix.endswith("#"):
+        prefix = prefix[:-1].rstrip("/")
+
+    return f"{prefix}/{suffix.lstrip('/')}"
+
+
+def publish_mqtt_message(topic_suffix: str, payload: dict):
+
+    """Publish a non-retained JSON command to the ESP32."""
+
+    if not is_mqtt_connected():
+        return {"published": False, "reason": "MQTT broker is disconnected"}
+
+    topic = get_mqtt_topic(topic_suffix)
+
+    try:
+        message_info = mqtt_client.publish(
+            topic,
+            json.dumps(payload),
+            qos=1,
+            retain=False,
+        )
+
+        if message_info.rc != mqtt.MQTT_ERR_SUCCESS:
+            logger.error("MQTT PUBLISH FAILED | Topic: %s | rc: %s", topic, message_info.rc)
+            return {"published": False, "reason": f"MQTT publish failed (rc={message_info.rc})"}
+
+        logger.info("MQTT COMMAND PUBLISHED | Topic: %s | Payload: %s", topic, payload)
+
+        return {
+            "published": True,
+            "topic": topic,
+            "message_id": message_info.mid,
+        }
+
+    except Exception as error:
+        logger.exception("MQTT COMMAND PUBLISH ERROR | Topic: %s", topic)
+        return {"published": False, "reason": str(error)}
 
 
 # ==========================================
@@ -193,7 +244,7 @@ def process_parking_data(db, data):
 
     total = EXPECTED_PLACE_COUNT
 
-    # Utiliser les compteurs reçus si cohérents
+    # Utiliser les compteurs reÃ§us si cohÃ©rents
     received_free = data.get("free_places")
     received_occupied = data.get("occupied_places")
 
@@ -384,14 +435,19 @@ def on_message(client, userdata, message):
             # Etats des barrieres et disponibilite
             elif message.topic.endswith("/barriers/status"):
 
-                logger.info("BARRIER STATUS RECEIVED")
+                if not isinstance(payload, dict):
+                    raise ValueError("Barrier status payload must be a JSON object")
+
+                logger.info(
+                    "BARRIER STATUS | ENTRY: %s | EXIT: %s | MODE: %s",
+                    payload.get("entry", "UNKNOWN"),
+                    payload.get("exit", "UNKNOWN"),
+                    payload.get("mode", "UNKNOWN"),
+                )
 
             elif message.topic.endswith("/system/availability"):
 
-                logger.info(
-                    "SYSTEM AVAILABILITY: %s",
-                    payload
-                )
+                logger.info("ESP32 AVAILABILITY: %s", payload)
 
             db.commit()
 

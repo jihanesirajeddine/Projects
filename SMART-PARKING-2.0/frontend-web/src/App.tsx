@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -35,6 +34,8 @@ import { api } from "./services/api";
 
 import ParkingPage from "./pages/ParkingPage";
 import SensorsPage from "./pages/SensorsPage";
+import BarriersPage from "./pages/BarriersPage";
+import ReservationsPage from "./pages/ReservationsPage";
 
 import "./App.css";
 
@@ -178,7 +179,7 @@ function App() {
     if (successfulRequests === 0) {
       setError("Impossible de contacter le Backend.");
     } else if (successfulRequests < 4) {
-      setError("Certaines données ne sont pas disponibles.");
+      setError("Certaines donnÃ©es ne sont pas disponibles.");
     } else {
       setError(null);
     }
@@ -229,7 +230,7 @@ function App() {
     "Parking P2",
     "Parking P3",
     "Parking P4",
-    "Entrée",
+    "EntrÃ©e",
     "Sortie",
   ];
 
@@ -586,7 +587,7 @@ function App() {
                         </div>
 
                         <div className="space-distance">
-                          Sensor {space.id} ·{" "}
+                          Sensor {space.id} Â·{" "}
                           {space.reading?.distance_cm != null
                             ? `${Number(
                                 space.reading.distance_cm
@@ -603,7 +604,7 @@ function App() {
                   <div className="parking-footer">
                     <Building2 size={16} />
                     Parking zone A
-                    <span>·</span>
+                    <span>Â·</span>
                     {parkingSpaces.length} spaces configured
                   </div>
 
@@ -861,7 +862,7 @@ function App() {
               {/* FOOTER */}
 
               <footer className="dashboard-footer">
-                <span>SMART PARKING 2.0 © 2026</span>
+                <span>SMART PARKING 2.0 Â© 2026</span>
                 <span>Intelligent Parking Management System</span>
               </footer>
 
@@ -875,7 +876,18 @@ function App() {
 
             <SensorsPage />
 
+          ) : activePage === "Barriers" ? (
+
+            <BarriersPage />
+
+          ) : activePage === "Reservations" ? (
+
+            <ReservationsPage />
+
           ) : (
+
+
+            
 
             <div className="coming-soon panel">
 

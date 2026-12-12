@@ -1,0 +1,295 @@
+import secrets
+
+from datetime import datetime, timezone
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+)
+
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+
+from app.models.reservation import Reservation
+
+from app.schemas.reservation import (
+    ReservationCreate,
+    ReservationResponse,
+    ReservationStatus,
+    ReservationStatusUpdate,
+)
+
+
+router = APIRouter(
+    prefix="/api/v1/reservations",
+    tags=["Reservations"]
+)
+
+
+ACTIVE_STATUSES = (
+    "PENDING",
+    "CONFIRMED",
+)
+
+
+ALLOWED_TRANSITIONS = {
+    "PENDING": {"CONFIRMED", "CANCELLED"},
+    "CONFIRMED": {"CANCELLED", "COMPLETED", "EXPIRED"},
+    "CANCELLED": set(),
+    "COMPLETED": set(),
+    "EXPIRED": set(),
+}
+
+
+def generate_reference():
+
+    date_part = datetime.now(
+        timezone.utc
+    ).strftime("%Y%m%d")
+
+    random_part = secrets.token_hex(3).upper()
+
+    return f"RSV-{date_part}-{random_part}"
+
+
+# ==========================================
+# 1. GET ALL RESERVATIONS
+# ==========================================
+
+@router.get(
+    "/",
+    response_model=list[ReservationResponse]
+)
+def get_reservations(
+
+    status: ReservationStatus | None = Query(
+        default=None
+    ),
+
+    place_code: str | None = Query(
+        default=None,
+        pattern="^P[1-4]$"
+    ),
+
+    q: str | None = Query(
+        default=None,
+        max_length=100
+    ),
+
+    limit: int = Query(
+        default=100,
+        ge=1,
+        le=500
+    ),
+
+    offset: int = Query(
+        default=0,
+        ge=0
+    ),
+
+    db: Session = Depends(get_db),
+
+):
+
+    query = db.query(Reservation)
+
+    if status:
+        query = query.filter(
+            Reservation.status == status
+        )
+
+    if place_code:
+        query = query.filter(
+            Reservation.place_code == place_code
+        )
+
+    if q:
+        search = f"%{q.strip()}%"
+
+        query = query.filter(
+            Reservation.customer_name.ilike(search)
+            | Reservation.vehicle_plate.ilike(search)
+            | Reservation.reference.ilike(search)
+        )
+
+    return (
+        query
+        .order_by(Reservation.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+
+# ==========================================
+# 2. CREATE RESERVATION
+# ==========================================
+
+@router.post(
+    "/",
+    response_model=ReservationResponse,
+    status_code=201
+)
+def create_reservation(
+
+    request: ReservationCreate,
+
+    db: Session = Depends(get_db),
+
+):
+
+    now = datetime.now(timezone.utc)
+
+    if request.start_at <= now:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Reservation must start in the future."
+        )
+
+    conflict = (
+        db.query(Reservation)
+        .filter(
+            Reservation.place_code == request.place_code,
+
+            Reservation.status.in_(ACTIVE_STATUSES),
+
+            Reservation.start_at < request.end_at,
+
+            Reservation.end_at > request.start_at,
+        )
+        .first()
+    )
+
+    if conflict:
+
+        raise HTTPException(
+            status_code=409,
+            detail="This parking place is already reserved "
+                   "during the selected period."
+        )
+
+    reservation = Reservation(
+
+        reference=generate_reference(),
+
+        customer_name=request.customer_name,
+
+        customer_phone=request.customer_phone,
+
+        vehicle_plate=request.vehicle_plate,
+
+        place_code=request.place_code,
+
+        start_at=request.start_at,
+
+        end_at=request.end_at,
+
+        status="PENDING",
+
+        notes=request.notes,
+    )
+
+    db.add(reservation)
+
+    db.commit()
+
+    db.refresh(reservation)
+
+    return reservation
+
+
+# ==========================================
+# 3. GET RESERVATION DETAILS
+# ==========================================
+
+@router.get(
+    "/{reservation_id}",
+    response_model=ReservationResponse
+)
+def get_reservation(
+
+    reservation_id: int,
+
+    db: Session = Depends(get_db),
+
+):
+
+    reservation = (
+        db.query(Reservation)
+        .filter(
+            Reservation.id == reservation_id
+        )
+        .first()
+    )
+
+    if reservation is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Reservation not found."
+        )
+
+    return reservation
+
+
+# ==========================================
+# 4. UPDATE RESERVATION STATUS
+# ==========================================
+
+@router.patch(
+    "/{reservation_id}/status",
+    response_model=ReservationResponse
+)
+def update_reservation_status(
+
+    reservation_id: int,
+
+    request: ReservationStatusUpdate,
+
+    db: Session = Depends(get_db),
+
+):
+
+    reservation = (
+        db.query(Reservation)
+        .filter(
+            Reservation.id == reservation_id
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if reservation is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Reservation not found."
+        )
+
+    allowed = ALLOWED_TRANSITIONS.get(
+        reservation.status,
+        set()
+    )
+
+    if request.status not in allowed:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Invalid reservation status transition."
+        )
+
+    reservation.status = request.status
+
+    reservation.updated_at = datetime.now(
+        timezone.utc
+    )
+
+    db.commit()
+
+    db.refresh(reservation)
+
+    return reservation
