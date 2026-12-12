@@ -34,6 +34,7 @@ import {
 import { api } from "./services/api";
 
 import ParkingPage from "./pages/ParkingPage";
+import SensorsPage from "./pages/SensorsPage";
 
 import "./App.css";
 
@@ -869,6 +870,10 @@ function App() {
           ) : activePage === "Parking" ? (
 
             <ParkingPage />
+
+          ) : activePage === "Sensors" ? (
+
+            <SensorsPage />
 
           ) : (
 
