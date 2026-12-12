@@ -1,0 +1,901 @@
+
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  Activity,
+  AlertCircle,
+  ArrowUpRight,
+  Bell,
+  BarChart3,
+  Building2,
+  CalendarDays,
+  Car,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  Database,
+  Gauge,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MoreHorizontal,
+  ParkingCircle,
+  Radio,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Wifi,
+  X,
+  Zap,
+} from "lucide-react";
+
+import { api } from "./services/api";
+
+import "./App.css";
+
+interface ParkingStatistics {
+  total_places: number;
+  free_places: number;
+  occupied_places: number;
+  occupancy_rate: number;
+  last_updated?: string | null;
+}
+
+interface SensorReading {
+  id: number;
+  sensor_number: number;
+  distance_cm: string | number | null;
+  detected: boolean;
+  measured_at: string;
+}
+
+interface ParkingEvent {
+  id: number;
+  place_code: string;
+  event_type: string;
+  occurred_at: string;
+}
+
+interface HealthResponse {
+  status: string;
+  database: string;
+  mqtt: string;
+}
+
+type PageName =
+  | "Dashboard"
+  | "Parking"
+  | "Sensors"
+  | "Barriers"
+  | "Reservations"
+  | "Sessions"
+  | "Vehicles"
+  | "Payments"
+  | "History"
+  | "Statistics"
+  | "Settings";
+
+const navigation = [
+  {
+    title: "OVERVIEW",
+    items: [
+      { name: "Dashboard", icon: <LayoutDashboard size={18} /> },
+      { name: "Parking", icon: <ParkingCircle size={18} /> },
+      { name: "Sensors", icon: <Radio size={18} /> },
+      { name: "Barriers", icon: <ShieldCheck size={18} /> },
+    ],
+  },
+  {
+    title: "MANAGEMENT",
+    items: [
+      { name: "Reservations", icon: <CalendarDays size={18} /> },
+      { name: "Sessions", icon: <Clock3 size={18} /> },
+      { name: "Vehicles", icon: <Car size={18} /> },
+      { name: "Payments", icon: <CreditCard size={18} /> },
+    ],
+  },
+  {
+    title: "ANALYTICS",
+    items: [
+      { name: "History", icon: <History size={18} /> },
+      { name: "Statistics", icon: <BarChart3 size={18} /> },
+    ],
+  },
+];
+
+function formatDate(value?: string | null) {
+  if (!value) return "Non disponible";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Non disponible";
+
+  return new Intl.DateTimeFormat("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function App() {
+  const [activePage, setActivePage] = useState<PageName>("Dashboard");
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [statistics, setStatistics] =
+    useState<ParkingStatistics | null>(null);
+
+  const [sensors, setSensors] = useState<SensorReading[]>([]);
+
+  const [history, setHistory] = useState<ParkingEvent[]>([]);
+
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+
+  const [loading, setLoading] = useState(true);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+
+  const loadDashboard = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
+
+    const [statsResponse, sensorsResponse, historyResponse, healthResponse] =
+      await Promise.all([
+        api.get<ParkingStatistics>("/api/v1/statistics/").catch(() => null),
+
+        api.get<SensorReading[]>("/api/v1/sensors/latest").catch(() => null),
+
+        api
+          .get<ParkingEvent[]>("/api/v1/parking/history/", {
+            params: { limit: 5 },
+          })
+          .catch(() => null),
+
+        api.get<HealthResponse>("/health").catch(() => null),
+      ]);
+
+    if (statsResponse) setStatistics(statsResponse.data);
+    if (sensorsResponse) setSensors(sensorsResponse.data);
+    if (historyResponse) setHistory(historyResponse.data);
+    setHealth(healthResponse?.data ?? null);
+
+    const successfulRequests = [
+      statsResponse,
+      sensorsResponse,
+      historyResponse,
+      healthResponse,
+    ].filter(Boolean).length;
+
+    if (successfulRequests === 0) {
+      setError("Impossible de contacter le Backend.");
+    } else if (successfulRequests < 4) {
+      setError("Certaines données ne sont pas disponibles.");
+    } else {
+      setError(null);
+    }
+
+    setLastRefresh(new Date());
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard(true);
+
+    const interval = window.setInterval(() => {
+      void loadDashboard(false);
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [loadDashboard]);
+
+  const apiOnline = health?.status === "healthy";
+
+  const occupancyRate = statistics
+    ? Math.min(100, Math.max(0, statistics.occupancy_rate))
+    : 0;
+
+  const parkingSpaces = Array.from(
+    { length: statistics?.total_places ?? 4 },
+    (_, index) => {
+      const reading = sensors.find(
+        (sensor) => sensor.sensor_number === index + 1
+      );
+
+      return {
+        id: index + 1,
+        code: `P${index + 1}`,
+        reading,
+        status: !reading
+          ? "unknown"
+          : reading.detected
+            ? "occupied"
+            : "free",
+      };
+    }
+  );
+
+  const sensorLocations = [
+    "Parking P1",
+    "Parking P2",
+    "Parking P3",
+    "Parking P4",
+    "Entrée",
+    "Sortie",
+  ];
+
+  const navigate = (page: string) => {
+    setActivePage(page as PageName);
+    setSidebarOpen(false);
+  };
+
+  return (
+    <div className="app-shell">
+
+      {/* SIDEBAR */}
+
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+
+        <div className="brand">
+          <div className="brand-icon">
+            <ParkingCircle size={27} />
+          </div>
+
+          <div>
+            <h2>SMART PARKING</h2>
+            <span>MANAGEMENT SYSTEM</span>
+          </div>
+
+          <button
+            className="mobile-close"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="sidebar-content">
+
+          {navigation.map((group) => (
+            <div className="nav-group" key={group.title}>
+
+              <p className="nav-title">{group.title}</p>
+
+              {group.items.map((item) => (
+                <button
+                  key={item.name}
+                  className={`nav-item ${
+                    activePage === item.name ? "active" : ""
+                  }`}
+                  onClick={() => navigate(item.name)}
+                >
+                  {item.icon}
+                  <span>{item.name}</span>
+                </button>
+              ))}
+
+            </div>
+          ))}
+
+          <div className="nav-group">
+            <p className="nav-title">SYSTEM</p>
+
+            <button
+              className={`nav-item ${
+                activePage === "Settings" ? "active" : ""
+              }`}
+              onClick={() => navigate("Settings")}
+            >
+              <Settings size={18} />
+              <span>Settings</span>
+            </button>
+          </div>
+
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="support-card">
+            <div className="support-icon">
+              <Zap size={18} />
+            </div>
+
+            <strong>SMART PARKING 2.0</strong>
+            <p>Intelligent parking management.</p>
+            <span>Version 1.0.0</span>
+          </div>
+
+          <button className="profile-button">
+            <div className="avatar">AD</div>
+
+            <div className="profile-info">
+              <strong>Administrator</strong>
+              <span>System Manager</span>
+            </div>
+
+            <LogOut size={17} />
+          </button>
+        </div>
+
+      </aside>
+
+      {sidebarOpen && (
+        <div
+          className="sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* MAIN AREA */}
+
+      <main className="main-area">
+
+        {/* TOPBAR */}
+
+        <header className="topbar">
+
+          <div className="topbar-left">
+
+            <button
+              className="mobile-menu"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu size={22} />
+            </button>
+
+            <div>
+              <div className="breadcrumb">
+                Management / <strong>{activePage}</strong>
+              </div>
+
+              <h1>{activePage}</h1>
+            </div>
+
+          </div>
+
+          <div className="topbar-actions">
+
+            <div
+              className={`connection-badge ${
+                apiOnline ? "online" : "offline"
+              }`}
+            >
+              <span className="status-dot" />
+              {apiOnline ? "Backend Connected" : "Backend Offline"}
+            </div>
+
+            <button
+              className="icon-button"
+              title="Refresh data"
+              onClick={() => void loadDashboard(true)}
+              disabled={refreshing}
+            >
+              <RefreshCw
+                size={18}
+                className={refreshing ? "spin" : ""}
+              />
+            </button>
+
+            <button className="icon-button" title="Notifications">
+              <Bell size={19} />
+              <span className="notification-dot" />
+            </button>
+
+          </div>
+
+        </header>
+
+        {/* CONTENT */}
+
+        <div className="page-content">
+
+          {activePage === "Dashboard" ? (
+
+            <>
+
+              {/* WELCOME */}
+
+              <section className="welcome-section">
+
+                <div>
+                  <h2>Parking Overview</h2>
+
+                  <p>
+                    Monitor your parking activity and system performance.
+                  </p>
+                </div>
+
+                <div className="last-update">
+                  <Clock3 size={15} />
+                  Last update:{" "}
+                  {lastRefresh
+                    ? lastRefresh.toLocaleTimeString("fr-FR")
+                    : "--:--"}
+                </div>
+
+              </section>
+
+              {error && (
+                <div className="error-banner">
+                  <AlertCircle size={18} />
+                  {error}
+                </div>
+              )}
+
+              {/* KPI CARDS */}
+
+              <section className="stats-grid">
+
+                <div className="stat-card">
+
+                  <div className="stat-top">
+                    <span>Total Spaces</span>
+                    <div className="stat-icon blue">
+                      <ParkingCircle size={21} />
+                    </div>
+                  </div>
+
+                  <h3>
+                    {loading ? "--" : statistics?.total_places ?? "--"}
+                  </h3>
+
+                  <p className="stat-description">
+                    Registered parking spaces
+                  </p>
+
+                </div>
+
+                <div className="stat-card">
+
+                  <div className="stat-top">
+                    <span>Available Spaces</span>
+                    <div className="stat-icon green">
+                      <CheckCircle2 size={21} />
+                    </div>
+                  </div>
+
+                  <h3>
+                    {loading ? "--" : statistics?.free_places ?? "--"}
+                  </h3>
+
+                  <p className="stat-description">
+                    Currently available
+                  </p>
+
+                </div>
+
+                <div className="stat-card">
+
+                  <div className="stat-top">
+                    <span>Occupied Spaces</span>
+                    <div className="stat-icon red">
+                      <Car size={21} />
+                    </div>
+                  </div>
+
+                  <h3>
+                    {loading ? "--" : statistics?.occupied_places ?? "--"}
+                  </h3>
+
+                  <p className="stat-description">
+                    Currently occupied
+                  </p>
+
+                </div>
+
+                <div className="stat-card">
+
+                  <div className="stat-top">
+                    <span>Occupancy Rate</span>
+                    <div className="stat-icon purple">
+                      <Gauge size={21} />
+                    </div>
+                  </div>
+
+                  <h3>
+                    {loading ? "--" : `${occupancyRate.toFixed(1)}%`}
+                  </h3>
+
+                  <p className="stat-description">
+                    Current parking utilization
+                  </p>
+
+                </div>
+
+              </section>
+
+              {/* MAIN DASHBOARD GRID */}
+
+              <section className="dashboard-grid">
+
+                {/* PARKING LAYOUT */}
+
+                <div className="panel parking-panel">
+
+                  <div className="panel-header">
+
+                    <div>
+                      <h3>Parking Layout</h3>
+                      <p>Live occupancy overview</p>
+                    </div>
+
+                    <button
+                      className="more-button"
+                      onClick={() => navigate("Parking")}
+                    >
+                      View all
+                      <ArrowUpRight size={16} />
+                    </button>
+
+                  </div>
+
+                  <div className="parking-legend">
+
+                    <span>
+                      <i className="legend-dot free-dot" />
+                      Available
+                    </span>
+
+                    <span>
+                      <i className="legend-dot occupied-dot" />
+                      Occupied
+                    </span>
+
+                    <span>
+                      <i className="legend-dot unknown-dot" />
+                      Unknown
+                    </span>
+
+                  </div>
+
+                  <div className="parking-grid">
+
+                    {parkingSpaces.map((space) => (
+
+                      <div
+                        key={space.code}
+                        className={`parking-space ${space.status}`}
+                      >
+
+                        <div className="space-top">
+                          <span>{space.code}</span>
+
+                          {space.status === "occupied" ? (
+                            <Car size={22} />
+                          ) : space.status === "free" ? (
+                            <CheckCircle2 size={22} />
+                          ) : (
+                            <AlertCircle size={22} />
+                          )}
+                        </div>
+
+                        <div className="space-status">
+                          {space.status === "occupied"
+                            ? "OCCUPIED"
+                            : space.status === "free"
+                              ? "AVAILABLE"
+                              : "UNKNOWN"}
+                        </div>
+
+                        <div className="space-distance">
+                          Sensor {space.id} ·{" "}
+                          {space.reading?.distance_cm != null
+                            ? `${Number(
+                                space.reading.distance_cm
+                              ).toFixed(1)} cm`
+                            : "--"}
+                        </div>
+
+                      </div>
+
+                    ))}
+
+                  </div>
+
+                  <div className="parking-footer">
+                    <Building2 size={16} />
+                    Parking zone A
+                    <span>·</span>
+                    {parkingSpaces.length} spaces configured
+                  </div>
+
+                </div>
+
+                {/* SYSTEM STATUS */}
+
+                <div className="panel system-panel">
+
+                  <div className="panel-header">
+                    <div>
+                      <h3>System Health</h3>
+                      <p>Infrastructure connectivity</p>
+                    </div>
+
+                    <MoreHorizontal size={21} />
+                  </div>
+
+                  <div className="system-list">
+
+                    <div className="system-row">
+                      <div className="system-icon">
+                        <Activity size={19} />
+                      </div>
+
+                      <div className="system-info">
+                        <strong>FastAPI Backend</strong>
+                        <span>Application server</span>
+                      </div>
+
+                      <span className={`system-status ${
+                        apiOnline ? "connected" : "disconnected"
+                      }`}>
+                        {apiOnline ? "Online" : "Offline"}
+                      </span>
+                    </div>
+
+                    <div className="system-row">
+                      <div className="system-icon">
+                        <Database size={19} />
+                      </div>
+
+                      <div className="system-info">
+                        <strong>PostgreSQL</strong>
+                        <span>Database connection</span>
+                      </div>
+
+                      <span className={`system-status ${
+                        health?.database === "connected"
+                          ? "connected"
+                          : "disconnected"
+                      }`}>
+                        {health?.database === "connected"
+                          ? "Online"
+                          : "Unknown"}
+                      </span>
+                    </div>
+
+                    <div className="system-row">
+                      <div className="system-icon">
+                        <Wifi size={19} />
+                      </div>
+
+                      <div className="system-info">
+                        <strong>MQTT Broker</strong>
+                        <span>Message communication</span>
+                      </div>
+
+                      <span className={`system-status ${
+                        health?.mqtt === "connected"
+                          ? "connected"
+                          : "disconnected"
+                      }`}>
+                        {health?.mqtt === "connected"
+                          ? "Online"
+                          : "Unknown"}
+                      </span>
+                    </div>
+
+                  </div>
+
+                  <div className="system-note">
+                    <ShieldCheck size={17} />
+                    Infrastructure monitoring
+                  </div>
+
+                </div>
+
+              </section>
+
+              {/* SECOND ROW */}
+
+              <section className="bottom-grid">
+
+                {/* SENSOR MONITORING */}
+
+                <div className="panel sensors-panel">
+
+                  <div className="panel-header">
+
+                    <div>
+                      <h3>Sensor Monitoring</h3>
+                      <p>Latest ultrasonic measurements</p>
+                    </div>
+
+                    <button
+                      className="more-button"
+                      onClick={() => navigate("Sensors")}
+                    >
+                      View all
+                      <ArrowUpRight size={16} />
+                    </button>
+
+                  </div>
+
+                  <div className="table-container">
+
+                    <table>
+
+                      <thead>
+                        <tr>
+                          <th>Sensor</th>
+                          <th>Location</th>
+                          <th>Distance</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+
+                        {Array.from({ length: 6 }, (_, index) => {
+
+                          const sensor = sensors.find(
+                            (item) => item.sensor_number === index + 1
+                          );
+
+                          return (
+                            <tr key={index}>
+
+                              <td>
+                                <strong>S{index + 1}</strong>
+                              </td>
+
+                              <td>{sensorLocations[index]}</td>
+
+                              <td>
+                                {sensor?.distance_cm != null
+                                  ? `${Number(
+                                      sensor.distance_cm
+                                    ).toFixed(1)} cm`
+                                  : "--"}
+                              </td>
+
+                              <td>
+                                <span className={`table-status ${
+                                  !sensor
+                                    ? "unknown"
+                                    : sensor.detected
+                                      ? "occupied"
+                                      : "free"
+                                }`}>
+                                  {!sensor
+                                    ? "Unknown"
+                                    : sensor.detected
+                                      ? "Detected"
+                                      : "Clear"}
+                                </span>
+                              </td>
+
+                            </tr>
+                          );
+
+                        })}
+
+                      </tbody>
+
+                    </table>
+
+                  </div>
+
+                </div>
+
+                {/* RECENT ACTIVITY */}
+
+                <div className="panel activity-panel">
+
+                  <div className="panel-header">
+
+                    <div>
+                      <h3>Recent Activity</h3>
+                      <p>Latest parking events</p>
+                    </div>
+
+                    <button
+                      className="more-button"
+                      onClick={() => navigate("History")}
+                    >
+                      View all
+                      <ArrowUpRight size={16} />
+                    </button>
+
+                  </div>
+
+                  <div className="activity-list">
+
+                    {history.length === 0 ? (
+
+                      <div className="empty-state">
+                        No recent parking events.
+                      </div>
+
+                    ) : (
+
+                      history.map((event) => (
+
+                        <div className="activity-item" key={event.id}>
+
+                          <div className={`activity-icon ${
+                            event.event_type === "occupied"
+                              ? "activity-red"
+                              : "activity-green"
+                          }`}>
+                            {event.event_type === "occupied"
+                              ? <Car size={17} />
+                              : <CheckCircle2 size={17} />}
+                          </div>
+
+                          <div className="activity-info">
+                            <strong>
+                              {event.place_code}{" "}
+                              {event.event_type === "occupied"
+                                ? "Occupied"
+                                : event.event_type === "freed"
+                                  ? "Released"
+                                  : event.event_type}
+                            </strong>
+
+                            <span>
+                              {formatDate(event.occurred_at)}
+                            </span>
+                          </div>
+
+                        </div>
+
+                      ))
+
+                    )}
+
+                  </div>
+
+                </div>
+
+              </section>
+
+              {/* FOOTER */}
+
+              <footer className="dashboard-footer">
+                <span>SMART PARKING 2.0 © 2026</span>
+                <span>Intelligent Parking Management System</span>
+              </footer>
+
+            </>
+
+          ) : (
+
+            <div className="coming-soon panel">
+
+              <div className="coming-icon">
+                <SlidersHorizontal size={32} />
+              </div>
+
+              <h2>{activePage}</h2>
+
+              <p>
+                This module is being developed.
+                It will be connected to the SMART PARKING backend.
+              </p>
+
+              <button
+                className="primary-button"
+                onClick={() => navigate("Dashboard")}
+              >
+                Return to Dashboard
+              </button>
+
+            </div>
+
+          )}
+
+        </div>
+
+      </main>
+
+    </div>
+  );
+}
+
+export default App;
