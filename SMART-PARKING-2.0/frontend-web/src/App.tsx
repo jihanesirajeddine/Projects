@@ -33,6 +33,8 @@ import {
 
 import { api } from "./services/api";
 
+import ParkingPage from "./pages/ParkingPage";
+
 import "./App.css";
 
 interface ParkingStatistics {
@@ -863,6 +865,10 @@ function App() {
               </footer>
 
             </>
+
+          ) : activePage === "Parking" ? (
+
+            <ParkingPage />
 
           ) : (
 

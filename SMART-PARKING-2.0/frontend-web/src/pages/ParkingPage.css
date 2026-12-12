@@ -1,0 +1,300 @@
+
+/* ==========================================
+   PARKING MANAGEMENT PAGE
+========================================== */
+
+.parking-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.parking-refresh-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==========================================
+   SEARCH AND FILTER
+========================================== */
+
+.parking-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.parking-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 11px 13px;
+  background: #f8f9fb;
+  border: 1px solid #e9edf3;
+  border-radius: 8px;
+  color: #8993a6;
+}
+
+.parking-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #172033;
+  font-size: 12px;
+}
+
+.parking-search input::placeholder {
+  color: #9aa4b5;
+}
+
+.parking-filter {
+  min-width: 150px;
+  padding: 11px 12px;
+  border: 1px solid #e9edf3;
+  border-radius: 8px;
+  background: white;
+  color: #536078;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.parking-total-badge {
+  padding: 7px 11px;
+  border-radius: 20px;
+  background: #edf3ff;
+  color: #3268d9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   PARKING GRID
+========================================== */
+
+.parking-grid-large {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.parking-space-button {
+  width: 100%;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform .2s ease,
+    box-shadow .2s ease;
+}
+
+.parking-space-button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 16px #192d4b12;
+}
+
+.parking-space-button:focus-visible {
+  outline: 3px solid #3268d9;
+  outline-offset: 3px;
+}
+
+.parking-empty {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #8993a6;
+  font-size: 12px;
+  text-align: center;
+}
+
+.parking-empty strong {
+  color: #536078;
+  font-size: 13px;
+}
+
+/* ==========================================
+   FOOTER
+========================================== */
+
+.parking-page .parking-footer {
+  font-size: 11px;
+}
+
+/* ==========================================
+   DETAILS MODAL
+========================================== */
+
+.parking-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(10, 22, 43, .55);
+  backdrop-filter: blur(3px);
+}
+
+.parking-modal {
+  width: min(100%, 540px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 28px;
+  box-shadow: 0 15px 50px #07132630;
+  animation: parking-modal-in .2s ease;
+}
+
+@keyframes parking-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.parking-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e9edf3;
+}
+
+.parking-modal-subtitle {
+  color: #8993a6;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1px;
+}
+
+.parking-modal-header h2 {
+  margin: 7px 0 0;
+  font-size: 26px;
+}
+
+.parking-modal-close {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e9edf3;
+  border-radius: 9px;
+  background: white;
+  color: #647086;
+}
+
+.parking-modal-close:hover {
+  background: #f4f7fc;
+  color: #3268d9;
+}
+
+.parking-detail-status {
+  margin: 20px 0;
+}
+
+.parking-status-chip {
+  display: inline-flex;
+  padding: 8px 13px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.parking-status-chip.free {
+  background: #eaf8f0;
+  color: #15945e;
+}
+
+.parking-status-chip.occupied {
+  background: #fff0ef;
+  color: #d05252;
+}
+
+.parking-status-chip.unknown {
+  background: #fff6e8;
+  color: #a9762c;
+}
+
+.parking-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.parking-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid #e9edf3;
+  border-radius: 9px;
+  background: #fafbfd;
+  min-width: 0;
+}
+
+.parking-detail-item span {
+  color: #8993a6;
+  font-size: 10px;
+}
+
+.parking-detail-item strong {
+  color: #253149;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.parking-detail-message {
+  color: #8993a6;
+  font-size: 12px;
+}
+
+.parking-modal-button {
+  width: 100%;
+}
+
+/* ==========================================
+   RESPONSIVE
+========================================== */
+
+@media (max-width: 760px) {
+  .parking-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .parking-filter {
+    width: 100%;
+  }
+
+  .parking-grid-large {
+    grid-template-columns: 1fr;
+  }
+
+  .parking-refresh-area {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .parking-modal {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  .parking-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
