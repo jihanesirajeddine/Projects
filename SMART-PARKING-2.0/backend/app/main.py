@@ -27,6 +27,7 @@ from app.routers.reservations import router as reservations_router
 from app.routers.sessions import (
     router as sessions_router
 )
+from app.routers.vehicles import router as vehicles_router
 
 # =====================================
 # INITIALISATION FASTAPI
@@ -74,6 +75,8 @@ app.include_router(barriers_router)
 app.include_router(reservations_router)
 
 app.include_router(sessions_router)
+
+app.include_router(vehicles_router)
 
 # =====================================
 # MQTT STARTUP / SHUTDOWN

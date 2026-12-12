@@ -126,6 +126,16 @@ class ParkingSession(Base):
         nullable=True
     )
 
+    vehicle_id = Column(
+        Integer,
+        ForeignKey(
+            "vehicles.id",
+            ondelete="SET NULL"
+        ),
+        nullable=True,
+        index=True
+    )
+
     notes = Column(
         Text,
         nullable=True
@@ -185,6 +195,7 @@ class ParkingSession(Base):
             "amount_paid >= 0",
             name="ck_session_amount_paid"
         ),
+        
 
         Index(
             "uq_active_session_per_place",

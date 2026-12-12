@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -10,6 +11,10 @@ from pydantic import (
     model_validator,
 )
 
+
+# ==========================================
+# 1. ENUMERATIONS
+# ==========================================
 
 SessionStatus = Literal[
     "PENDING_ENTRY",
@@ -26,13 +31,16 @@ PaymentStatus = Literal[
     "WAIVED",
 ]
 
-
 EntrySource = Literal[
     "RESERVATION",
     "ANONYMOUS",
     "MANUAL",
 ]
 
+
+# ==========================================
+# 2. SESSION CREATION
+# ==========================================
 
 class SessionCreate(BaseModel):
 
@@ -64,7 +72,14 @@ class SessionCreate(BaseModel):
         if value is None:
             return None
 
-        return value.strip().upper()
+        normalized = " ".join(
+            value.strip().upper().split()
+        )
+
+        if not normalized:
+            return None
+
+        return normalized
 
     @model_validator(mode="after")
     def validate_source(self):
@@ -85,6 +100,10 @@ class SessionCreate(BaseModel):
 
         return self
 
+
+# ==========================================
+# 3. ENTRY CONFIRMATION
+# ==========================================
 
 class EntryConfirmation(BaseModel):
 
@@ -110,6 +129,10 @@ class EntryConfirmation(BaseModel):
         return value
 
 
+# ==========================================
+# 4. EXIT CONFIRMATION
+# ==========================================
+
 class ExitConfirmation(BaseModel):
 
     event_id: str = Field(
@@ -134,6 +157,10 @@ class ExitConfirmation(BaseModel):
         return value
 
 
+# ==========================================
+# 5. PAYMENT SETTLEMENT
+# ==========================================
+
 class PaymentSettlement(BaseModel):
 
     amount_due: Decimal = Field(
@@ -146,12 +173,7 @@ class PaymentSettlement(BaseModel):
         decimal_places=2
     )
 
-    payment_status: Literal[
-        "UNPAID",
-        "PARTIAL",
-        "PAID",
-        "WAIVED"
-    ]
+    payment_status: PaymentStatus
 
     payment_reference: str | None = Field(
         default=None,
@@ -182,6 +204,10 @@ class PaymentSettlement(BaseModel):
 
         return self
 
+
+# ==========================================
+# 6. SESSION RESPONSE
+# ==========================================
 
 class SessionResponse(BaseModel):
 
