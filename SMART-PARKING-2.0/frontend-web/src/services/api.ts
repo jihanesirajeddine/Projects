@@ -2,12 +2,18 @@
 import axios from "axios";
 
 // ==========================================
-// API CLIENT CONFIGURATION
+// API CONFIGURATION
 // ==========================================
 
-export const api = axios.create({
-  timeout: 10000,
+// Empty baseURL means requests use the Vite origin.
+// Vite will forward /api and /health to FastAPI.
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.trim() || "";
+
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 10000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -28,9 +34,15 @@ api.interceptors.response.use(
         error.response.data
       );
     } else if (error.request) {
-      console.error("API CONNECTION ERROR:", error.message);
+      console.error(
+        "API CONNECTION ERROR:",
+        error.message
+      );
     } else {
-      console.error("API REQUEST ERROR:", error.message);
+      console.error(
+        "API REQUEST ERROR:",
+        error.message
+      );
     }
 
     return Promise.reject(error);
