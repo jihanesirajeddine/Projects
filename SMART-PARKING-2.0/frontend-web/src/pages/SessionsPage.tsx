@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 
 import {
@@ -61,7 +62,7 @@ interface ParkingSession {
 
   amount_paid: number;
 
-  balance_due: number | null;
+  balance_due: string | number | null;
 
   payment_status: string;
 
@@ -160,7 +161,19 @@ function formatDuration(minutes: number | null) {
 }
 
 
+interface Booking {
+  id: number;
+  reference: string;
+  place_code: string;
+  vehicle_plate: string;
+  start_at: string;
+  end_at: string;
+}
+
 function SessionsPage() {
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [notice, setNotice] = useState("");
 
   const [sessions, setSessions] =
     useState<ParkingSession[]>([]);
@@ -211,6 +224,12 @@ function SessionsPage() {
         ]);
 
       setSessions(sessionsResponse.data);
+      const confirmed = await api.get<Booking[]>("/api/v1/reservations/", {
+        params: { status: "CONFIRMED", limit: 500 }
+      });
+      setBookings(confirmed.data.filter(booking =>
+        !sessionsResponse.data.some(row => row.reservation_id === booking.id)
+      ));
 
       setSummary(summaryResponse.data);
 
@@ -248,6 +267,7 @@ function SessionsPage() {
 
     try {
 
+      setNotice("");
       setSubmitting(true);
 
       setError("");
@@ -279,10 +299,10 @@ function SessionsPage() {
 
       await loadSessions();
 
-    } catch (err: any) {
+    } catch (err) {
 
       setError(
-        err.response?.data?.detail ||
+        apiError(err) ||
         "Unable to create parking session."
       );
 
@@ -299,33 +319,37 @@ function SessionsPage() {
   // REQUEST EXIT
   // =====================================
 
-  const handleExitRequest = async (
-    sessionId: number
-  ) => {
-
+  const advance = async (session: ParkingSession) => {
+    if (busy !== null) return;
+    setBusy(session.id);
+    setError("");
+    setNotice("");
     try {
-
-      setError("");
-
-      await api.post(
-        `/api/v1/sessions/${sessionId}/exit-request`
-      );
-
+      const path = `/api/v1/sessions/${session.id}`;
+      if (session.status === "ACTIVE") {
+        await api.post(path + "/exit-request");
+        setNotice("Exit requested. Confirm exit once the space is free.");
+      } else {
+        const entering = session.status === "PENDING_ENTRY";
+        const { data } = await api.get<{ id: number, event_type: string }[]>(
+          `/api/v1/parking/history/${session.place_code}`, { params: { limit: 1 } }
+        );
+        if (data[0]?.event_type !== (entering ? "occupied" : "freed")) {
+          setError(`Waiting for ${session.place_code} to be ${entering ? "occupied" : "free"}.`);
+          return;
+        }
+        await api.post(path + (entering ? "/entry-confirmation" : "/exit-confirmation"),
+          { event_id: String(data[0].id) });
+        setNotice(`${session.reference} · ${entering ? "Entry" : "Exit"} confirmed.`);
+      }
       await loadSessions();
-
-    } catch (err: any) {
-
-      setError(
-        err.response?.data?.detail ||
-        "Unable to request vehicle exit."
-      );
-
+    } catch (err) {
+      setError(apiError(err) || "Could not update session. Refresh and retry.");
+    } finally {
+      setBusy(null);
     }
-
   };
 
-
-  // =====================================
   // SEARCH
   // =====================================
 
@@ -362,6 +386,7 @@ function SessionsPage() {
 
     <div className="sessions-page">
 
+      {notice && <p role="status" className="session-closed">{notice}</p>}
       {/* HEADER */}
 
       <div className="sessions-header">
@@ -552,7 +577,7 @@ function SessionsPage() {
 
                 onChange={(e) =>
                   setForm({
-                    ...form,
+                    ...initialForm,
                     entry_source: e.target.value as EntrySource
                   })
                 }
@@ -580,29 +605,22 @@ function SessionsPage() {
 
               <div className="session-field">
 
-                <label>Reservation ID</label>
-
-                <input
-
-                  type="number"
-
-                  min="1"
-
-                  required
-
-                  value={form.reservation_id}
-
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      reservation_id: e.target.value
-                    })
-                  }
-
-                  placeholder="Enter reservation ID"
-
-                />
-
+                <label htmlFor="booking">Confirmed reservation</label>
+                <select id="booking" required value={form.reservation_id}
+                  onChange={e => {
+                    const booking = bookings.find(row => row.id === Number(e.target.value));
+                    setForm({ ...form, reservation_id: e.target.value,
+                      vehicle_plate: booking?.vehicle_plate ?? "",
+                      place_code: booking?.place_code ?? "" });
+                  }}>
+                  <option value="">Select a reservation</option>
+                  {bookings.map(row => (
+                    <option key={row.id} value={row.id}>
+                      {row.reference} · {row.place_code} · {row.vehicle_plate} · {formatDate(row.start_at)} – {formatDate(row.end_at)}
+                    </option>
+                  ))}
+                </select>
+                <small>Entry is allowed during the booked time slot.</small>
               </div>
 
             )}
@@ -614,6 +632,7 @@ function SessionsPage() {
 
               <input
 
+                disabled={form.entry_source === "RESERVATION"}
                 value={form.vehicle_plate}
 
                 onChange={(e) =>
@@ -636,6 +655,7 @@ function SessionsPage() {
 
               <select
 
+                disabled={form.entry_source === "RESERVATION"}
                 value={form.place_code}
 
                 onChange={(e) =>
@@ -860,7 +880,7 @@ function SessionsPage() {
 
                       {session.balance_due === null
                         ? "Not calculated"
-                        : `${session.balance_due.toFixed(2)} DH`
+                        : `${Number(session.balance_due).toFixed(2)} DH`
                       }
 
                     </td>
@@ -885,38 +905,19 @@ function SessionsPage() {
 
                       <div className="session-actions">
 
-                        {session.status === "ACTIVE" && (
-
-                          <button
-
-                            className="session-exit-button"
-
-                            onClick={() =>
-                              handleExitRequest(session.id)
-                            }
-
-                          >
-
+                        {(session.status === "PENDING_ENTRY" || session.status === "ACTIVE" ||
+                          (session.status === "PAYMENT_PENDING" && !session.exit_at)) && (
+                          <button type="button" className="session-exit-button"
+                            disabled={busy !== null} onClick={() => void advance(session)}>
                             <LogOut size={14} />
-
-                            Request Exit
-
+                            {busy === session.id ? "Checking…" :
+                              session.status === "PENDING_ENTRY" ? "Confirm Entry" :
+                              session.status === "ACTIVE" ? "Request Exit" : "Confirm Exit"}
                           </button>
-
                         )}
-
-
-                        {session.status === "PAYMENT_PENDING" && (
-
-                          <span className="session-waiting">
-
-                            Awaiting settlement / exit
-
-                          </span>
-
+                        {session.status === "PAYMENT_PENDING" && session.exit_at && (
+                          <span className="session-waiting">Exit confirmed · Awaiting settlement</span>
                         )}
-
-
                         {session.status === "CLOSED" && (
 
                           <span className="session-closed">
@@ -955,3 +956,10 @@ function SessionsPage() {
 
 
 export default SessionsPage;
+
+function apiError(error: unknown): string {
+  if (!isAxiosError(error)) return "";
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  return Array.isArray(detail) ? detail.map(item => item.msg).join(" · ") : "";
+}

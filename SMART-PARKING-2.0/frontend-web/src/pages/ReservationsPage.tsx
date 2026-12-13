@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 
 import {
@@ -214,10 +215,10 @@ function ReservationsPage() {
 
       await loadReservations();
 
-    } catch (err: any) {
+    } catch (err) {
 
       setError(
-        err.response?.data?.detail ||
+        apiError(err) ||
         "Unable to create reservation."
       );
 
@@ -253,10 +254,10 @@ function ReservationsPage() {
 
       await loadReservations();
 
-    } catch (err: any) {
+    } catch (err) {
 
       setError(
-        err.response?.data?.detail ||
+        apiError(err) ||
         "Unable to update reservation."
       );
 
@@ -901,3 +902,9 @@ function ReservationsPage() {
 
 
 export default ReservationsPage;
+function apiError(error: unknown): string {
+  if (!isAxiosError(error)) return "";
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  return Array.isArray(detail) ? detail.map(item => item.msg).join(" · ") : "";
+}

@@ -346,8 +346,8 @@ def get_vehicle_sessions(
 
                 ParkingSession.vehicle_id == vehicle.id,
 
-                ParkingSession.vehicle_plate ==
-                vehicle.plate_number
+                (ParkingSession.vehicle_id.is_(None) &
+                 (ParkingSession.vehicle_plate == vehicle.plate_number))
 
             )
 
@@ -434,8 +434,8 @@ def delete_vehicle(
 
                 ParkingSession.vehicle_id == vehicle.id,
 
-                ParkingSession.vehicle_plate ==
-                vehicle.plate_number
+                (ParkingSession.vehicle_id.is_(None) &
+                 (ParkingSession.vehicle_plate == vehicle.plate_number))
 
             )
 

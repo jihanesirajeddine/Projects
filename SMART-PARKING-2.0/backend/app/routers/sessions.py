@@ -17,6 +17,8 @@ from app.database import get_db
 from app.models.parking_session import ParkingSession
 from app.models.parking_place import ParkingPlace
 from app.models.reservation import Reservation
+from app.models.parking_event import ParkingEvent
+from app.models.vehicle import Vehicle
 
 from app.schemas.session import (
     SessionCreate,
@@ -292,7 +294,31 @@ def create_session(
 
         vehicle_plate = reservation.vehicle_plate
 
+    now = datetime.now(timezone.utc)
+    if request.reservation_id is not None:
+        if not reservation.start_at <= now < reservation.end_at:
+            raise HTTPException(409, "Outside the confirmed reservation window.")
+        if db.query(ParkingSession.id).filter_by(reservation_id=reservation.id).first():
+            raise HTTPException(409, "This reservation already has a session.")
+    elif db.query(Reservation.id).filter(
+        Reservation.place_code == place.place_code,
+        Reservation.status == "CONFIRMED",
+        Reservation.start_at <= now, Reservation.end_at > now,
+    ).first():
+        raise HTTPException(409, "This place is reserved. Select Existing Reservation.")
+
+    vehicle = None
+    if vehicle_plate:
+        vehicle_plate = " ".join(vehicle_plate.upper().split())
+        vehicle = db.query(Vehicle).filter_by(plate_number=vehicle_plate).with_for_update().first()
+        if db.query(ParkingSession.id).filter(
+            ParkingSession.vehicle_plate == vehicle_plate,
+            ParkingSession.status.in_(ACTIVE_STATUSES),
+        ).first():
+            raise HTTPException(409, "This plate already has an open session.")
+
     parking_session = ParkingSession(
+        vehicle_id=vehicle.id if vehicle else None,
 
         reference=generate_reference(),
 
@@ -367,6 +393,26 @@ def get_session(
 
 
 # ==========================================
+def verified_event(db, session, request, *, entering):
+    """Use the most recent transition for the assigned space and the server timestamp."""
+    expected = "occupied" if entering else "freed"
+    state = "occupied" if entering else "free"
+    since = session.created_at if entering else session.exit_requested_at
+    place = db.query(ParkingPlace).filter_by(
+        place_code=session.place_code
+    ).with_for_update().first()
+    event = db.query(ParkingEvent).filter_by(place_code=session.place_code).order_by(
+        ParkingEvent.occurred_at.desc(), ParkingEvent.id.desc()
+    ).first()
+    if (not place or place.status != state or not event or event.event_type != expected
+            or str(event.id) != request.event_id or not since or event.occurred_at < since
+            or event.occurred_at > datetime.now(timezone.utc)):
+        raise HTTPException(409, f"Waiting for a new {expected} event on {session.place_code}.")
+    if request.occurred_at and request.occurred_at != event.occurred_at:
+        raise HTTPException(409, "Event timestamp mismatch.")
+    return event
+
+
 # 5. PHYSICAL ENTRY CONFIRMATION
 # ==========================================
 
@@ -396,28 +442,9 @@ def confirm_entry(
             detail="Session is not awaiting entry."
         )
 
-    place = (
-        db.query(ParkingPlace)
-        .filter(
-            ParkingPlace.place_code ==
-            parking_session.place_code
-        )
-        .first()
-    )
-
-    if place is None or place.status != "occupied":
-
-        raise HTTPException(
-            status_code=409,
-            detail="Physical occupancy has not been confirmed."
-        )
-
-    parking_session.entry_event_id = request.event_id
-
-    parking_session.entry_at = (
-        request.occurred_at
-        or datetime.now(timezone.utc)
-    )
+    event = verified_event(db, parking_session, request, entering=True)
+    parking_session.entry_event_id = str(event.id)
+    parking_session.entry_at = event.occurred_at
 
     parking_session.status = "ACTIVE"
 
@@ -525,28 +552,17 @@ def confirm_exit(
             detail="Exit has already been confirmed."
         )
 
-    place = (
-        db.query(ParkingPlace)
-        .filter(
-            ParkingPlace.place_code ==
-            parking_session.place_code
-        )
-        .first()
-    )
+    event = verified_event(db, parking_session, request, entering=False)
+    parking_session.exit_event_id = str(event.id)
+    parking_session.exit_at = event.occurred_at
 
-    if place is None or place.status != "free":
-
-        raise HTTPException(
-            status_code=409,
-            detail="Physical exit has not been confirmed."
-        )
-
-    parking_session.exit_event_id = request.event_id
-
-    parking_session.exit_at = (
-        request.occurred_at
-        or datetime.now(timezone.utc)
-    )
+    if parking_session.reservation_id:
+        reservation = db.query(Reservation).filter_by(
+            id=parking_session.reservation_id
+        ).with_for_update().first()
+        if reservation and reservation.status == "CONFIRMED":
+            reservation.status = "COMPLETED"
+            reservation.updated_at = datetime.now(timezone.utc)
 
     if parking_session.payment_status in (
         "PAID",

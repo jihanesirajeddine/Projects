@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import {
   useEffect,
   useState,
@@ -5,6 +6,7 @@ import {
 } from "react";
 
 import {
+  History,
   CarFront,
   Search,
   Plus,
@@ -77,7 +79,29 @@ const emptyForm: VehicleForm = {
 };
 
 
+interface Visit {
+  reference: string;
+  place_code: string;
+  status: string;
+  entry_at: string | null;
+  exit_at: string | null;
+}
+
 function VehiclesPage() {
+  const [visits, setVisits] = useState<{plate: string; rows: Visit[]} | null>(null);
+  const [checking, setChecking] = useState(false);
+  const historyFor = async (vehicle: Vehicle) => {
+    setChecking(true);
+    setError("");
+    try {
+      const response = await api.get<{ sessions: Visit[] }>(`/api/v1/vehicles/${vehicle.id}/sessions`);
+      setVisits({plate: vehicle.plate_number, rows: response.data.sessions});
+    } catch (err) {
+      setError(apiError(err) || "Unable to load vehicle history.");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const [vehicles, setVehicles] =
     useState<Vehicle[]>([]);
@@ -283,11 +307,11 @@ function VehiclesPage() {
 
       await loadVehicles();
 
-    } catch (err: any) {
+    } catch (err) {
 
       setError(
 
-        err.response?.data?.detail ||
+        apiError(err) ||
 
         "Unable to save vehicle."
 
@@ -334,11 +358,11 @@ function VehiclesPage() {
 
       await loadVehicles();
 
-    } catch (err: any) {
+    } catch (err) {
 
       setError(
 
-        err.response?.data?.detail ||
+        apiError(err) ||
 
         "Unable to delete vehicle."
 
@@ -525,6 +549,24 @@ function VehiclesPage() {
 
       {/* FORM */}
 
+      {visits && (
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          onClose={() => setVisits(null)} aria-label="Vehicle history"
+          style={{width:"min(560px, 90vw)", maxHeight:"75vh", border:"0", borderRadius:16, padding:24, color:"#152541"}}>
+          <form method="dialog" style={{float:"right"}}><button aria-label="Close history"><X size={20}/></button></form>
+          <h2>{visits.plate}</h2>
+          <p>Recent sessions · Up to 100 visits</p>
+          {!visits.rows.length && <p>No sessions recorded.</p>}
+          {visits.rows.map(row => (
+            <section key={row.reference} style={{borderTop:"1px solid #dde5ef", padding:"16px 0"}}>
+              <strong>{row.reference} · {row.place_code}</strong>
+              <p>{row.status.replaceAll("_", " ")}</p>
+              <small>{row.entry_at ? new Date(row.entry_at).toLocaleString("fr-FR") : "Awaiting entry"}
+              {" → "}{row.exit_at ? new Date(row.exit_at).toLocaleString("fr-FR") : "—"}</small>
+            </section>
+          ))}
+        </dialog>
+      )}
       {showForm && (
 
         <form
@@ -864,6 +906,10 @@ function VehiclesPage() {
                     <td>
 
                       <div className="vehicle-actions">
+                        <button title="Session history" aria-label={`History for ${vehicle.plate_number}`}
+                          disabled={checking} onClick={() => void historyFor(vehicle)}>
+                          <History size={16} />
+                        </button>
 
                         <button
 
@@ -922,3 +968,9 @@ function VehiclesPage() {
 
 
 export default VehiclesPage;
+function apiError(error: unknown): string {
+  if (!isAxiosError(error)) return "";
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  return Array.isArray(detail) ? detail.map(item => item.msg).join(" · ") : "";
+}

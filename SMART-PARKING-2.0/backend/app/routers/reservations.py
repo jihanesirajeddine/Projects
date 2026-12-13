@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 
 from app.models.reservation import Reservation
+from app.models.parking_place import ParkingPlace
+from app.models.parking_session import ParkingSession
 
 from app.schemas.reservation import (
     ReservationCreate,
@@ -150,6 +152,10 @@ def create_reservation(
             detail="Reservation must start in the future."
         )
 
+    # Serialize overlapping bookings for this space.
+    if not db.query(ParkingPlace).filter_by(place_code=request.place_code).with_for_update().first():
+        raise HTTPException(404, "Parking place not found.")
+
     conflict = (
         db.query(Reservation)
         .filter(
@@ -180,7 +186,7 @@ def create_reservation(
 
         customer_phone=request.customer_phone,
 
-        vehicle_plate=request.vehicle_plate,
+        vehicle_plate=" ".join(request.vehicle_plate.split()),
 
         place_code=request.place_code,
 
@@ -281,6 +287,11 @@ def update_reservation_status(
             status_code=409,
             detail="Invalid reservation status transition."
         )
+
+    if db.query(ParkingSession.id).filter_by(reservation_id=reservation.id).first():
+        raise HTTPException(409, "This booking is managed through its parking session.")
+    if request.status == "CONFIRMED" and reservation.end_at <= datetime.now(timezone.utc):
+        raise HTTPException(409, "The reservation has already ended.")
 
     reservation.status = request.status
 
