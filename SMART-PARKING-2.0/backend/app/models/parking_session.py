@@ -198,11 +198,11 @@ class ParkingSession(Base):
         
 
         Index(
-            "uq_active_session_per_place",
+            "uq_unexited_session_per_place",
             "place_code",
             unique=True,
             postgresql_where=text(
-                "status IN ("
+                "exit_at IS NULL AND status IN ("
                 "'PENDING_ENTRY', "
                 "'ACTIVE', "
                 "'PAYMENT_PENDING'"

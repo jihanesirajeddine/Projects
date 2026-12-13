@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
+from app.routers.payments import charge
 
 from app.models.parking_session import ParkingSession
 from app.models.parking_place import ParkingPlace
@@ -25,7 +26,7 @@ from app.schemas.session import (
     SessionResponse,
     EntryConfirmation,
     ExitConfirmation,
-    PaymentSettlement,
+
 )
 
 
@@ -236,6 +237,7 @@ def create_session(
         db.query(ParkingSession)
         .filter(
             ParkingSession.place_code == request.place_code,
+            ParkingSession.exit_at.is_(None),
             ParkingSession.status.in_(ACTIVE_STATUSES)
         )
         .first()
@@ -313,6 +315,7 @@ def create_session(
         vehicle = db.query(Vehicle).filter_by(plate_number=vehicle_plate).with_for_update().first()
         if db.query(ParkingSession.id).filter(
             ParkingSession.vehicle_plate == vehicle_plate,
+            ParkingSession.exit_at.is_(None),
             ParkingSession.status.in_(ACTIVE_STATUSES),
         ).first():
             raise HTTPException(409, "This plate already has an open session.")
@@ -555,6 +558,8 @@ def confirm_exit(
     event = verified_event(db, parking_session, request, entering=False)
     parking_session.exit_event_id = str(event.id)
     parking_session.exit_at = event.occurred_at
+    if parking_session.payment_status not in ("PAID", "WAIVED"):
+        parking_session.amount_due = charge(parking_session)
 
     if parking_session.reservation_id:
         reservation = db.query(Reservation).filter_by(
@@ -594,68 +599,7 @@ def confirm_exit(
 
 
 # ==========================================
-# 8. PAYMENT SETTLEMENT
-# ==========================================
-
-@router.patch(
-    "/{session_id}/payment-status",
-    response_model=SessionResponse
-)
-def update_session_payment(
-
-    session_id: int,
-
-    request: PaymentSettlement,
-
-    db: Session = Depends(get_db),
-
-):
-
-    parking_session = get_session_or_404(
-        db,
-        session_id
-    )
-
-    if parking_session.status not in (
-        "PAYMENT_PENDING",
-        "DISPUTED"
-    ):
-
-        raise HTTPException(
-            status_code=409,
-            detail="Session is not awaiting payment."
-        )
-
-    if parking_session.status == "DISPUTED":
-
-        raise HTTPException(
-            status_code=409,
-            detail="Disputed sessions require manual resolution."
-        )
-
-    parking_session.amount_due = request.amount_due
-
-    parking_session.amount_paid = request.amount_paid
-
-    parking_session.payment_status = request.payment_status
-
-    parking_session.payment_reference = (
-        request.payment_reference
-    )
-
-    if (
-        request.payment_status in ("PAID", "WAIVED")
-        and parking_session.exit_at is not None
-    ):
-
-        parking_session.status = "CLOSED"
-
-    parking_session.updated_at = datetime.now(
-        timezone.utc
-    )
-
-    db.commit()
-
-    db.refresh(parking_session)
-
-    return parking_session
+# Legacy updates could bypass receipts and overwrite the amount due.
+@router.patch("/{session_id}/payment-status", deprecated=True)
+def legacy_payment(session_id: int):
+    raise HTTPException(410, "Use POST /api/v1/payments/ to record a payment.")

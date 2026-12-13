@@ -38,6 +38,8 @@ import BarriersPage from "./pages/BarriersPage";
 import ReservationsPage from "./pages/ReservationsPage";
 import SessionsPage from "./pages/SessionsPage"; 
 import VehiclesPage from "./pages/VehiclesPage";
+import PaymentsPage from "./pages/PaymentsPage";
+import HistoryPage from "./pages/HistoryPage";
 
 import "./App.css";
 
@@ -159,7 +161,7 @@ function App() {
 
         api
           .get<ParkingEvent[]>("/api/v1/parking/history/", {
-            params: { limit: 5 },
+            params: { limit: 5, current_only: true },
           })
           .catch(() => null),
 
@@ -902,6 +904,10 @@ function App() {
 
             <VehiclesPage />
 
+          ) : activePage === "History" ? (
+            <HistoryPage />
+          ) : activePage === "Payments" ? (
+            <PaymentsPage />
           ) : activePage === "Sessions" ? (
 
             <SessionsPage />

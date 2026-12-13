@@ -18,6 +18,7 @@ from app.services.mqtt_service import (
 # API ROUTERS
 # =====================================
 
+from app.routers.payments import router as payments_router
 from app.routers.parking import router as parking_router
 from app.routers.sensors import router as sensors_router
 from app.routers.history import router as history_router
@@ -61,6 +62,7 @@ app.add_middleware(
 # ENREGISTREMENT DES ROUTERS
 # =====================================
 
+app.include_router(payments_router)
 app.include_router(parking_router)
 
 app.include_router(sensors_router)

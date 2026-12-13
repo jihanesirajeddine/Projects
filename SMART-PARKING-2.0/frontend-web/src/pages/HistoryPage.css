@@ -1,0 +1,27 @@
+.event-log{color:#122342;font:14px/1.5 system-ui;min-width:0}
+.event-log header,.log-tools,.log-tools label,.log-buttons,.event-log button{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.event-log header,.log-tools{justify-content:space-between}
+.event-log h2{font-size:24px;margin:4px 0}
+.event-log small{color:#3268d9;font-weight:750;letter-spacing:1.5px}
+.event-log p,.log-tools{color:#586984;margin:8px 0}
+.event-log button{background:#edf3ff;color:#2556bc;border:0;border-radius:9px;padding:11px 14px;font-weight:650;cursor:pointer}
+.event-log button:hover,.event-log .log-primary{background:#3268d9;color:white}
+.event-log button:disabled{opacity:.5;cursor:default}
+.log-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:22px 0}
+.event-log article{background:white;border:1px solid #e3e9f2;border-radius:16px;padding:22px;box-shadow:0 4px 15px #16366505;min-width:0}
+.log-summary svg{float:right;color:#3268d9;padding:9px;width:40px;height:40px;background:#edf3ff;border-radius:12px}
+.log-summary article:nth-child(2) svg,.event-log [data-kind=occupied]{background:#fff0ef;color:#b43b39}
+.log-summary article:last-child svg,.event-log [data-kind=freed]{background:#e5f8f0;color:#107355}
+.log-summary strong{display:block;font-size:26px;margin-top:6px}
+.log-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.log-filters label{display:grid;gap:5px;font-weight:600}
+.event-log input,.event-log select{font:400 14px system-ui;color:inherit;background:#fff;border:1px solid #dbe2ef;border-radius:9px;padding:10px;max-width:100%;min-width:0}
+.log-scroll{overflow:auto;margin:18px 0}
+.event-log table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font-size:13px}
+.event-log th,.event-log td{padding:14px;border-bottom:1px solid #eef1f6}
+.event-log th{background:#f6f8fc;color:#566784}
+.event-log td span,.event-log em{border-radius:18px;padding:5px 10px;font:600 12px system-ui;background:#eef2f8;color:#526177}
+.event-log em{margin-left:8px}
+.event-log [role=alert]{background:#fff0ed;color:#9f3326;padding:12px;border-radius:8px}
+.event-log [role=status]{text-align:center;padding:36px 0}
+@media(max-width:690px){.log-summary{grid-template-columns:1fr;gap:10px}.event-log article{padding:14px}.log-tools label{flex-wrap:nowrap;max-width:100%}}
