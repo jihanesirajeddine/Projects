@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -42,6 +43,8 @@ import PaymentsPage from "./pages/PaymentsPage";
 import HistoryPage from "./pages/HistoryPage";
 
 import "./App.css";
+
+const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
 
 interface ParkingStatistics {
   total_places: number;
@@ -904,6 +907,8 @@ function App() {
 
             <VehiclesPage />
 
+          ) : activePage === "Statistics" ? (
+            <Suspense fallback={<p>Loading reports…</p>}><StatisticsPage /></Suspense>
           ) : activePage === "History" ? (
             <HistoryPage />
           ) : activePage === "Payments" ? (

@@ -1,0 +1,37 @@
+.rp{color:#182b48;font:14px/1.5 system-ui}
+.rp header,.rp-actions,.rp form,.rp button,.rp-row,.rp label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rp header,.rp-row{justify-content:space-between}
+.rp small{font-weight:750;color:#3467d4;letter-spacing:1.3px}
+.rp h2{font-size:24px;margin:4px 0}
+.rp p,.rp-kpis article{color:#576982;margin:6px 0}
+.rp article,.rp form{background:white;border:1px solid #e3e9f3;border-radius:15px;padding:18px;min-width:0}
+.rp form{margin:16px 0}
+.rp button,.rp input{border-radius:9px;padding:10px 13px;font:600 13px system-ui;color:#2956b6;border:0;background:#eef4ff;cursor:pointer}
+.rp input{border:1px solid #dae3f4;background:white;color:#203450}
+.rp button:hover,.rp .rp-apply{background:#3268d9;color:#fff}
+.rp button:disabled{opacity:.45;cursor:default}
+.rp [role=alert]{color:#ad3730}
+.rp-kpis,.rp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:14px}
+.rp-kpis strong{display:block;font-size:clamp(20px,2vw,30px);color:#122342;margin:5px 0;overflow-wrap:anywhere}
+.rp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rp h3{font-size:16px;margin:0 0 20px}
+.rp-revenue{position:relative;min-width:0}
+.rp-revenue button{position:absolute;right:12px;top:12px;z-index:1;padding:7px}
+.rp-revenue h3{padding-right:105px}
+.rp-row{border-top:1px solid #edf0f6;padding:10px 0;font-size:13px}
+.rp-row meter{flex:1;min-width:50px;height:14px}
+.rp-row meter::-webkit-meter-optimum-value{background:#386ad6}
+.rp-empty{display:grid;place-items:center;height:180px}
+.rp-table{overflow:auto;max-height:460px;margin-top:16px}
+.rp table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}
+.rp th,.rp td{padding:11px;border-bottom:1px solid #edf0f6}
+.rp th{background:#f4f7fb;position:sticky;top:0}
+@media(max-width:1150px){.rp-kpis{grid-template-columns:1fr 1fr}.rp-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){.rp-kpis{grid-template-columns:1fr}.rp article{padding:12px}.rp-revenue button{top:8px}}
+@media print{
+body:has(.rp) :is(.sidebar,.topbar,.sidebar-overlay,.rp form,.rp button){display:none!important}
+body:has(.rp) :is(.app-shell,.main-area,.page-content){display:block;padding:0;margin:0;width:100%}
+.rp-grid,.rp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.rp article{break-inside:avoid;padding:10px}.rp .rp-table{overflow:visible;max-height:none;break-inside:auto}
+.rp table{font-size:11px}.rp th,.rp td{padding:5px}.rp th{position:static}.rp tr{break-inside:avoid}
+}
