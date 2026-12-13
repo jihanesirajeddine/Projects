@@ -18,6 +18,8 @@ from app.services.mqtt_service import (
 # API ROUTERS
 # =====================================
 
+from app.routers.alerts import router as alerts_router
+from app.services.alert_service import start_monitor, stop_monitor
 from app.routers.payments import router as payments_router
 from app.routers.parking import router as parking_router
 from app.routers.sensors import router as sensors_router
@@ -62,6 +64,7 @@ app.add_middleware(
 # ENREGISTREMENT DES ROUTERS
 # =====================================
 
+app.include_router(alerts_router)
 app.include_router(payments_router)
 app.include_router(parking_router)
 
@@ -85,11 +88,13 @@ app.include_router(vehicles_router)
 def startup_event():
 
     start_mqtt_service()
+    start_monitor()
 
 
 @app.on_event("shutdown")
 def shutdown_event():
 
+    stop_monitor()
     stop_mqtt_service()
 
 

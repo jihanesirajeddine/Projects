@@ -40,6 +40,7 @@ import ReservationsPage from "./pages/ReservationsPage";
 import SessionsPage from "./pages/SessionsPage"; 
 import VehiclesPage from "./pages/VehiclesPage";
 import PaymentsPage from "./pages/PaymentsPage";
+import AlertsPage, { useAlerts } from "./pages/AlertsPage";
 import HistoryPage from "./pages/HistoryPage";
 
 import "./App.css";
@@ -84,6 +85,7 @@ type PageName =
   | "Sessions"
   | "Vehicles"
   | "Payments"
+  | "Alerts"
   | "History"
   | "Statistics"
   | "Settings";
@@ -110,6 +112,7 @@ const navigation = [
   {
     title: "ANALYTICS",
     items: [
+      { name: "Alerts", icon: <Bell size={18} /> },
       { name: "History", icon: <History size={18} /> },
       { name: "Statistics", icon: <BarChart3 size={18} /> },
     ],
@@ -134,6 +137,8 @@ function formatDate(value?: string | null) {
 function App() {
   const [activePage, setActivePage] = useState<PageName>("Dashboard");
 
+  const alerts = useAlerts(activePage === "Alerts");
+  const unread = alerts.summary?.unread ?? 0;
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [statistics, setStatistics] =
@@ -389,7 +394,7 @@ function App() {
             <button
               className="icon-button"
               title="Refresh data"
-              onClick={() => void loadDashboard(true)}
+              onClick={() => { void loadDashboard(true); alerts.refresh(); }}
               disabled={refreshing}
             >
               <RefreshCw
@@ -398,9 +403,11 @@ function App() {
               />
             </button>
 
-            <button className="icon-button" title="Notifications">
+            <button className="icon-button" title="Notifications" onClick={() => navigate("Alerts")}
+              aria-label={alerts.failed ? "Alerts unavailable" : `Notifications, ${unread} unread`}>
               <Bell size={19} />
-              <span className="notification-dot" />
+              {alerts.failed ? <span className="alert-count">!</span> :
+                unread > 0 ? <span className="alert-count">{unread > 99 ? "99+" : unread}</span> : null}
             </button>
 
           </div>
@@ -907,6 +914,8 @@ function App() {
 
             <VehiclesPage />
 
+          ) : activePage === "Alerts" ? (
+            <AlertsPage alerts={alerts} navigate={navigate} />
           ) : activePage === "Statistics" ? (
             <Suspense fallback={<p>Loading reports…</p>}><StatisticsPage /></Suspense>
           ) : activePage === "History" ? (
