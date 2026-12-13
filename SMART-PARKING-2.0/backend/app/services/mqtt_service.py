@@ -45,55 +45,27 @@ def is_mqtt_connected():
 
 
 # ==========================================
-# PUBLICATION DES COMMANDES MQTT
+# PUBLICATION MQTT POUR LES BARRIERES
 # ==========================================
 
-def get_mqtt_topic(suffix: str) -> str:
-
-    """Build a device topic from the configured wildcard subscription."""
-
-    prefix = settings.MQTT_TOPIC.strip().rstrip("/")
-
-    if prefix.endswith("/#"):
-        prefix = prefix[:-2]
-    elif prefix.endswith("#"):
-        prefix = prefix[:-1].rstrip("/")
-
-    return f"{prefix}/{suffix.lstrip('/')}"
-
-
-def publish_mqtt_message(topic_suffix: str, payload: dict):
-
-    """Publish a non-retained JSON command to the ESP32."""
+def publish_mqtt_message(topic, payload):
 
     if not is_mqtt_connected():
-        return {"published": False, "reason": "MQTT broker is disconnected"}
-
-    topic = get_mqtt_topic(topic_suffix)
+        return False
 
     try:
-        message_info = mqtt_client.publish(
+        result = mqtt_client.publish(
             topic,
             json.dumps(payload),
             qos=1,
             retain=False,
         )
 
-        if message_info.rc != mqtt.MQTT_ERR_SUCCESS:
-            logger.error("MQTT PUBLISH FAILED | Topic: %s | rc: %s", topic, message_info.rc)
-            return {"published": False, "reason": f"MQTT publish failed (rc={message_info.rc})"}
+        return result.rc == mqtt.MQTT_ERR_SUCCESS
 
-        logger.info("MQTT COMMAND PUBLISHED | Topic: %s | Payload: %s", topic, payload)
-
-        return {
-            "published": True,
-            "topic": topic,
-            "message_id": message_info.mid,
-        }
-
-    except Exception as error:
-        logger.exception("MQTT COMMAND PUBLISH ERROR | Topic: %s", topic)
-        return {"published": False, "reason": str(error)}
+    except Exception:
+        logger.exception("MQTT PUBLISH FAILED | Topic: %s", topic)
+        return False
 
 
 # ==========================================
@@ -128,6 +100,15 @@ def on_connect(client, userdata, flags, reason_code, properties):
     else:
 
         logger.error("MQTT SUBSCRIPTION FAILED")
+
+    # The ESP32 publishes the current gate state on this topic.
+    status_topic = "smartparking2/demo/barriers/status"
+    status_result, _ = client.subscribe(status_topic, qos=1)
+
+    if status_result == mqtt.MQTT_ERR_SUCCESS:
+        logger.info("SUBSCRIBED TO: %s", status_topic)
+    else:
+        logger.error("BARRIER STATUS SUBSCRIPTION FAILED")
 
 
 # ==========================================
@@ -438,16 +419,18 @@ def on_message(client, userdata, message):
                 if not isinstance(payload, dict):
                     raise ValueError("Barrier status payload must be a JSON object")
 
-                logger.info(
-                    "BARRIER STATUS | ENTRY: %s | EXIT: %s | MODE: %s",
-                    payload.get("entry", "UNKNOWN"),
-                    payload.get("exit", "UNKNOWN"),
-                    payload.get("mode", "UNKNOWN"),
-                )
+                from app.services.barrier_service import record_barrier_status
+
+                record_barrier_status(payload)
+
+                logger.info("BARRIER STATUS UPDATED: %s", payload)
 
             elif message.topic.endswith("/system/availability"):
 
-                logger.info("ESP32 AVAILABILITY: %s", payload)
+                logger.info(
+                    "SYSTEM AVAILABILITY: %s",
+                    payload
+                )
 
             db.commit()
 
