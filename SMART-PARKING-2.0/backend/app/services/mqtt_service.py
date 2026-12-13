@@ -83,6 +83,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
         return
 
+    from app.services.barrier_service import reset_status
+    reset_status()
     logger.info("MQTT CONNECTED SUCCESSFULLY")
 
     result, mid = client.subscribe(
@@ -101,14 +103,14 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
         logger.error("MQTT SUBSCRIPTION FAILED")
 
-    # The ESP32 publishes the current gate state on this topic.
-    status_topic = "smartparking2/demo/barriers/status"
-    status_result, _ = client.subscribe(status_topic, qos=1)
-
-    if status_result == mqtt.MQTT_ERR_SUCCESS:
-        logger.info("SUBSCRIBED TO: %s", status_topic)
-    else:
-        logger.error("BARRIER STATUS SUBSCRIPTION FAILED")
+    for topic in (
+        "smartparking2/demo/barriers/status",
+        "smartparking2/demo/system/availability",
+    ):
+        if not mqtt.topic_matches_sub(settings.MQTT_TOPIC, topic):
+            result, _ = client.subscribe(topic, qos=1)
+            if result != mqtt.MQTT_ERR_SUCCESS:
+                logger.error("Subscription failed: %s", topic)
 
 
 # ==========================================
@@ -354,6 +356,9 @@ def on_message(client, userdata, message):
 
     try:
 
+        # A retained snapshot cannot establish current device activity.
+        if message.retain and message.topic != "smartparking2/demo/system/availability":
+            return
         raw_payload = (
             message.payload
             .decode("utf-8")
@@ -421,11 +426,15 @@ def on_message(client, userdata, message):
 
                 from app.services.barrier_service import record_barrier_status
 
-                record_barrier_status(payload)
+                if message.topic == "smartparking2/demo/barriers/status":
+                    record_barrier_status(payload)
 
                 logger.info("BARRIER STATUS UPDATED: %s", payload)
 
-            elif message.topic.endswith("/system/availability"):
+            elif message.topic == "smartparking2/demo/system/availability":
+                if payload == "offline":
+                    from app.services.barrier_service import reset_status
+                    reset_status()
 
                 logger.info(
                     "SYSTEM AVAILABILITY: %s",

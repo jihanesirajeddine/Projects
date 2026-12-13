@@ -17,6 +17,8 @@ class BarrierStatusResponse(BaseModel):
     exit: BarrierState
     mode: Literal["AUTO", "MANUAL", "UNKNOWN"]
     mqtt_connected: bool
+    device_online: bool
+    stale: bool
     last_updated: datetime | None = None
 
 

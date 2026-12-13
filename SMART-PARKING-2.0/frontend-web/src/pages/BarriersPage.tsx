@@ -16,17 +16,17 @@ import { api } from "../services/api";
 import "./BarriersPage.css";
 
 type BarrierMode = "AUTO" | "MANUAL";
-type BarrierPosition = "OPEN" | "CLOSED";
+type BarrierPosition = "OPEN" | "CLOSED" | "UNKNOWN";
 type BarrierName = "entry" | "exit";
 type BarrierAction = "OPEN" | "CLOSE";
 
 interface BarrierStatus {
   mqtt_connected: boolean;
   device_online: boolean;
-  mode: BarrierMode | null;
+  mode: BarrierMode | "UNKNOWN";
   entry: BarrierPosition | null;
   exit: BarrierPosition | null;
-  updated_at: string | null;
+  last_updated: string | null;
   stale: boolean;
 }
 
@@ -102,8 +102,7 @@ function BarriersPage() {
     setError(null);
     try {
       const response = await api.post(
-        `/api/v1/barriers/${barrier}/command`,
-        { action }
+        "/api/v1/barriers/command", { barrier, action }
       );
       setFeedback(response.data.message);
       await loadStatus();
@@ -123,7 +122,7 @@ function BarriersPage() {
     position: BarrierPosition | null
   ) => {
     const isOpen = position === "OPEN";
-    const isKnown = position !== null;
+    const isKnown = position !== null && position !== "UNKNOWN";
 
     return (
       <article className="barrier-card" key={barrier}>
@@ -211,7 +210,7 @@ function BarriersPage() {
         </div>
         <div className="barrier-connectivity-card">
           <div className="connectivity-icon"><Clock3 size={19} /></div>
-          <div><span>Last status update</span><strong>{loading ? "Loading..." : formatTimestamp(status?.updated_at ?? null)}</strong></div>
+          <div><span>Last status update</span><strong>{loading ? "Loading..." : formatTimestamp(status?.last_updated ?? null)}</strong></div>
         </div>
       </section>
 

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import Session
 from fastapi import Depends
@@ -51,6 +52,8 @@ def control_barrier(
             .filter(
                 ParkingPlace.place_code.in_(("P1", "P2", "P3", "P4")),
                 ParkingPlace.status == "free",
+                ParkingPlace.updated_at >= datetime.now(timezone.utc) - timedelta(seconds=10),
+                ParkingPlace.updated_at <= datetime.now(timezone.utc),
             )
             .count()
         )

@@ -181,7 +181,7 @@ function App() {
     if (successfulRequests === 0) {
       setError("Impossible de contacter le Backend.");
     } else if (successfulRequests < 4) {
-      setError("Certaines donnÃ©es ne sont pas disponibles.");
+      setError("Certaines données ne sont pas disponibles.");
     } else {
       setError(null);
     }
@@ -201,7 +201,13 @@ function App() {
     return () => window.clearInterval(interval);
   }, [loadDashboard]);
 
-  const apiOnline = health?.status === "healthy";
+  const apiOnline = health !== null;
+  const times = [statistics?.last_updated, ...sensors.map(s => s.measured_at)];
+  const outdated = health?.mqtt !== "connected" || sensors.length < 6 ||
+    times.some(t => {
+      const age = (lastRefresh?.getTime() ?? 0) - Date.parse(t ?? "");
+      return !(age >= -2000 && age <= 15000);
+    });
 
   const occupancyRate = statistics
     ? Math.min(100, Math.max(0, statistics.occupancy_rate))
@@ -232,7 +238,7 @@ function App() {
     "Parking P2",
     "Parking P3",
     "Parking P4",
-    "EntrÃ©e",
+    "Entrée",
     "Sortie",
   ];
 
@@ -418,7 +424,7 @@ function App() {
 
                 <div className="last-update">
                   <Clock3 size={15} />
-                  Last update:{" "}
+                  Last API check:{" "}
                   {lastRefresh
                     ? lastRefresh.toLocaleTimeString("fr-FR")
                     : "--:--"}
@@ -433,7 +439,13 @@ function App() {
                 </div>
               )}
 
-              {/* KPI CARDS */}
+              {(outdated || error) && (
+                <div className="error-banner" role="status">
+                  <AlertCircle size={18} />
+                  Data may be outdated. Last parking update: {statistics?.last_updated
+                    ? new Date(statistics.last_updated).toLocaleString("fr-FR") : "Unknown"}
+                </div>
+              )}
 
               <section className="stats-grid">
 
@@ -470,7 +482,7 @@ function App() {
                   </h3>
 
                   <p className="stat-description">
-                    Currently available
+                    Last recorded: available
                   </p>
 
                 </div>
@@ -489,7 +501,7 @@ function App() {
                   </h3>
 
                   <p className="stat-description">
-                    Currently occupied
+                    Last recorded: occupied
                   </p>
 
                 </div>
@@ -527,7 +539,7 @@ function App() {
 
                     <div>
                       <h3>Parking Layout</h3>
-                      <p>Live occupancy overview</p>
+                      <p>Last recorded occupancy</p>
                     </div>
 
                     <button
@@ -589,7 +601,7 @@ function App() {
                         </div>
 
                         <div className="space-distance">
-                          Sensor {space.id} Â·{" "}
+                          Sensor {space.id} ·{" "}
                           {space.reading?.distance_cm != null
                             ? `${Number(
                                 space.reading.distance_cm
@@ -606,7 +618,7 @@ function App() {
                   <div className="parking-footer">
                     <Building2 size={16} />
                     Parking zone A
-                    <span>Â·</span>
+                    <span>·</span>
                     {parkingSpaces.length} spaces configured
                   </div>
 
@@ -864,7 +876,7 @@ function App() {
               {/* FOOTER */}
 
               <footer className="dashboard-footer">
-                <span>SMART PARKING 2.0 Â© 2026</span>
+                <span>SMART PARKING 2.0 © 2026</span>
                 <span>Intelligent Parking Management System</span>
               </footer>
 

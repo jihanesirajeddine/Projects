@@ -22,36 +22,22 @@ _barrier_state: dict[str, Any] = {
 }
 
 
-def _normalize_state(value: Any, allowed: set[str], fallback: str) -> str:
-    if not isinstance(value, str):
-        return fallback
-    normalized = value.strip().upper()
-    return normalized if normalized in allowed else fallback
+def reset_status():
+    with _state_lock:
+        _barrier_state.update(entry="UNKNOWN", exit="UNKNOWN", mode="UNKNOWN", last_updated=None)
 
 
 def record_barrier_status(payload: dict[str, Any]) -> None:
-    """Store the latest status reported by the ESP32 over MQTT."""
-    if not isinstance(payload, dict):
-        raise ValueError("Barrier status must be a JSON object")
-
+    if not isinstance(payload, dict) or payload.get("mode") not in ("AUTO", "MANUAL") or any(
+        payload.get(k) not in ("OPEN", "CLOSED") for k in ("entry", "exit")
+    ):
+        return
     with _state_lock:
-        entry = _normalize_state(
-            payload.get("entry"), {"OPEN", "CLOSED"}, _barrier_state["entry"]
-        )
-        exit_state = _normalize_state(
-            payload.get("exit"), {"OPEN", "CLOSED"}, _barrier_state["exit"]
-        )
-        mode = _normalize_state(
-            payload.get("mode"), {"AUTO", "MANUAL"}, _barrier_state["mode"]
-        )
-
         _barrier_state.update(
-            {
-                "entry": entry,
-                "exit": exit_state,
-                "mode": mode,
-                "last_updated": datetime.now(timezone.utc),
-            }
+            entry=payload["entry"],
+            exit=payload["exit"],
+            mode=payload["mode"],
+            last_updated=datetime.now(timezone.utc),
         )
 
 
@@ -60,10 +46,18 @@ def get_barrier_status() -> dict[str, Any]:
         result = dict(_barrier_state)
 
     result["mqtt_connected"] = is_mqtt_connected()
+    stamp = result["last_updated"]
+    age = (datetime.now(timezone.utc) - stamp).total_seconds() if stamp else None
+    result["stale"] = age is None or not 0 <= age <= 10
+    result["device_online"] = result["mqtt_connected"] and not result["stale"]
+    if not result["device_online"]:
+        result.update(entry="UNKNOWN", exit="UNKNOWN", mode="UNKNOWN")
     return result
 
 
 def set_barrier_mode(mode: str) -> dict[str, Any]:
+    if not get_barrier_status()["device_online"]:
+        raise ConnectionError("No recent ESP32 status")
     normalized = mode.strip().upper()
     if normalized not in {"AUTO", "MANUAL"}:
         raise ValueError("Mode must be AUTO or MANUAL")
