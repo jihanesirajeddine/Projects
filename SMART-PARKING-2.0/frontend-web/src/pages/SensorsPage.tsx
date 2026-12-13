@@ -162,12 +162,12 @@ function SensorsPage() {
   }, []);
 
   useEffect(() => {
-    void loadSensorData(true);
+    const initial = window.setTimeout(() => void loadSensorData(true), 0);
     const interval = window.setInterval(
       () => void loadSensorData(false),
       REFRESH_INTERVAL_MS
     );
-    return () => window.clearInterval(interval);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
   }, [loadSensorData]);
 
   const sensors = useMemo(() => {

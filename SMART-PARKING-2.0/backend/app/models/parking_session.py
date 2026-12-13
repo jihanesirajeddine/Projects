@@ -102,6 +102,8 @@ class ParkingSession(Base):
         nullable=True
     )
 
+    entry_rate = Column(Numeric(7,2))
+    entry_grace = Column(Integer)
     amount_due = Column(
         Numeric(10, 2),
         nullable=True

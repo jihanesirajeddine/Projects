@@ -48,7 +48,8 @@ export default function PaymentsPage() {
       setLoading(false);
     }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer); }, []);
 
   function open(row: Bill) {
     setBill(row);
@@ -87,7 +88,7 @@ export default function PaymentsPage() {
   const close = () => { if (!saving) { setReceipt(undefined); setBill(undefined); } };
   return <section className="cash">
     <header><div><small>MANAGEMENT / PAYMENTS</small><h2>Payments & receipts</h2>
-      <p>{data && money(data.hourly_rate) + " per started hour · "}Final amount calculated at confirmed exit.</p></div>
+      <p>{data && money(data.hourly_rate) + " per started hour for new entries · "}Final amount calculated at confirmed exit.</p></div>
       <button disabled={loading} onClick={load}><RefreshCw size={16}/> Refresh</button>
     </header>
     {error && <p role="alert">{error}</p>}

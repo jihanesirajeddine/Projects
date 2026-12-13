@@ -31,6 +31,7 @@ def scan():
                 """), dict(key=key, kind=kind, severity=severity, source=source,
                            title=title, description=description))
 
+        options = db.execute(text("SELECT sensor_seconds,payment_minutes FROM site_settings WHERE id=1")).one()
         state = get_barrier_status()
         if not state["mqtt_connected"]:
             report("mqtt", "mqtt", "critical", "MQTT", "Broker disconnected",
@@ -49,13 +50,13 @@ def scan():
                 SELECT n FROM generate_series(1,6) AS n
                 WHERE NOT EXISTS (
                     SELECT 1 FROM sensor_readings WHERE sensor_number=n AND distance_cm>0
-                    AND measured_at BETWEEN now()-interval '15 seconds' AND now()
+                    AND measured_at BETWEEN now()-make_interval(secs => :seconds) AND now()
                 )
-            """)).all()
+            """), {"seconds": options.sensor_seconds}).all()
             for n in missing:
                 location = f"P{n}" if n <= 4 else ("Entry" if n == 5 else "Exit")
                 report(f"sensor:{n}", "sensor", "warning", f"S{n} / {location}",
-                       "Sensor reading missing", "No valid distance in the last 15 seconds.")
+                       "Sensor reading missing", f"No valid distance in the last {options.sensor_seconds} seconds.")
             places = db.scalars(text("""
                 SELECT status FROM parking_places WHERE place_code IN ('P1','P2','P3','P4')
                 AND updated_at BETWEEN now()-interval '15 seconds' AND now()
@@ -70,7 +71,8 @@ def scan():
             SELECT id, reference FROM parking_sessions
             WHERE status='PAYMENT_PENDING' AND exit_at IS NOT NULL
             AND payment_status IN ('UNPAID','PARTIAL')
-        """)):
+            AND exit_at <= statement_timestamp()-make_interval(mins => :delay)
+        """), {"delay":options.payment_minutes}):
             report(f"payment:{row.id}", "payment", "warning", row.reference,
                    "Payment outstanding", "Exit confirmed. Review the balance in Payments.")
 

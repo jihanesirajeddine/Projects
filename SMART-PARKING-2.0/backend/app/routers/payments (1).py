@@ -33,8 +33,12 @@ def charge(row):
         return row.amount_due
     if not row.entry_at or not row.exit_at or row.exit_at < row.entry_at:
         raise HTTPException(409, "Review the session timestamps before billing.")
-    hours, remainder = divmod(row.exit_at - row.entry_at, timedelta(hours=1))
-    total = max(1, hours + bool(remainder)) * settings.HOURLY_RATE_DH
+    duration = row.exit_at - row.entry_at
+    grace = getattr(row, "entry_grace", None) or 0
+    if grace and duration <= timedelta(minutes=grace):
+        return Decimal("0.00")
+    hours, remainder = divmod(duration, timedelta(hours=1))
+    total = max(1, hours + bool(remainder)) * (getattr(row, "entry_rate", None) or settings.HOURLY_RATE_DH)
     if total > Decimal("99999999.99"):
         raise HTTPException(409, "Charge exceeds the supported amount.")
     return total.quantize(Decimal("0.01"))
@@ -66,7 +70,7 @@ def overview(db: Session = Depends(get_db)):
                           total_due=due, paid_after=s.amount_paid,
                           balance=due - s.amount_paid if due is not None else None))
     rows = db.execute(text(RECEIPTS + " ORDER BY p.recorded_at DESC")).mappings().all()
-    return {"hourly_rate": settings.HOURLY_RATE_DH, "pending": items,
+    return {"hourly_rate": db.scalar(text("SELECT hourly_rate FROM site_settings WHERE id=1")), "pending": items,
             "receipts": [dict(row) for row in rows]}
 
 

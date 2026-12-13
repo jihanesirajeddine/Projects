@@ -41,14 +41,14 @@ export default function HistoryPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
-    if (filters.start && filters.end && filters.start > filters.end) {
-      setError("Choose an end date on or after the start date.");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
     const timer = window.setTimeout(async () => {
+      setError("");
+      if (filters.start && filters.end && filters.start > filters.end) {
+        setError("Choose an end date on or after the start date.");
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
       try {
         const response = await api.get<Result>(base + "search", {
           signal: controller.signal,

@@ -190,13 +190,14 @@ function ParkingPage() {
   // ========================================
 
   useEffect(() => {
-    void loadParkingData(true);
+    const initial = window.setTimeout(() => void loadParkingData(true), 0);
 
     const interval = window.setInterval(() => {
       void loadParkingData(false);
     }, 5000);
 
     return () => {
+      window.clearTimeout(initial);
       window.clearInterval(interval);
     };
   }, [loadParkingData]);
@@ -217,7 +218,7 @@ function ParkingPage() {
       ? (occupiedPlaces / totalPlaces) * 100
       : 0;
 
-  const places = parkingData?.places ?? [];
+  const places = useMemo(() => parkingData?.places ?? [], [parkingData]);
 
   // ========================================
   // 7. RECHERCHE ET FILTRAGE

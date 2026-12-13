@@ -212,7 +212,7 @@ export default function ManagementPage({ page }: { page: ModuleKey }) {
   const [form, setForm] = useState<Record<string, string>>({});
 
   const load = useCallback(async (manual = false) => {
-    manual ? setRefreshing(true) : setLoading(true);
+    if (manual) setRefreshing(true); else setLoading(true);
     try {
       const response = await api.get(config.endpoint);
       setRows(normalizeRows(response.data));
@@ -226,7 +226,8 @@ export default function ManagementPage({ page }: { page: ModuleKey }) {
     }
   }, [config.endpoint]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer); }, [load]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

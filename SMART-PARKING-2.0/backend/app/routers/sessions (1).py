@@ -1,4 +1,5 @@
 import secrets
+from sqlalchemy import text
 
 from datetime import datetime, timezone
 
@@ -448,6 +449,9 @@ def confirm_entry(
     event = verified_event(db, parking_session, request, entering=True)
     parking_session.entry_event_id = str(event.id)
     parking_session.entry_at = event.occurred_at
+    pricing=db.execute(text("SELECT hourly_rate,grace_minutes FROM site_settings WHERE id=1")).one()
+    parking_session.entry_rate=pricing.hourly_rate
+    parking_session.entry_grace=pricing.grace_minutes
 
     parking_session.status = "ACTIVE"
 
@@ -560,6 +564,8 @@ def confirm_exit(
     parking_session.exit_at = event.occurred_at
     if parking_session.payment_status not in ("PAID", "WAIVED"):
         parking_session.amount_due = charge(parking_session)
+        if parking_session.amount_due == 0:
+            parking_session.payment_status = "WAIVED"
 
     if parking_session.reservation_id:
         reservation = db.query(Reservation).filter_by(

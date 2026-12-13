@@ -43,7 +43,7 @@ function formatTimestamp(value: string | null) {
   }).format(date);
 }
 
-function BarriersPage() {
+function BarriersPage({authorized}:{authorized:boolean}) {
   const [status, setStatus] = useState<BarrierStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,24 +67,39 @@ function BarriersPage() {
   }, []);
 
   useEffect(() => {
-    void loadStatus();
+    const initial = window.setTimeout(() => void loadStatus(), 0);
     const interval = window.setInterval(() => void loadStatus(), 2500);
-    return () => window.clearInterval(interval);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
   }, [loadStatus]);
 
   const deviceReady = Boolean(
     status?.mqtt_connected && status.device_online && !status.stale
   );
-  const manualControlsEnabled = deviceReady && status?.mode === "MANUAL";
+  const manualControlsEnabled = authorized && deviceReady && status?.mode === "MANUAL";
+
+  async function verifyState(field:"mode" | BarrierName, expected:string){
+    const before=status?.last_updated;
+    setFeedback("Published · waiting for controller feedback…");
+    for(let i=0;i<6;i++){
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      const next=(await api.get<BarrierStatus>("/api/v1/barriers/status")).data;
+      setStatus(next);
+      if(next.device_online && next.last_updated!==before && next[field]===expected){
+        setFeedback("Controller reports "+field+" · "+expected);
+        return;
+      }
+    }
+    setFeedback("No confirmation received. Check the controller before retrying.");
+  }
 
   const changeMode = async (mode: BarrierMode) => {
+    if (!authorized || !window.confirm("Switch barrier mode to " + mode + "?")) return;
     setBusyAction(`mode-${mode}`);
     setFeedback(null);
     setError(null);
     try {
-      const response = await api.post("/api/v1/barriers/mode", { mode });
-      setFeedback(response.data.message);
-      await loadStatus();
+      await api.post("/api/v1/barriers/mode", { mode });
+      await verifyState("mode",mode);
     } catch (requestError: any) {
       setError(
         requestError?.response?.data?.detail ||
@@ -96,16 +111,16 @@ function BarriersPage() {
   };
 
   const sendCommand = async (barrier: BarrierName, action: BarrierAction) => {
+    if (!manualControlsEnabled || !window.confirm(action+" "+barrier+" barrier?")) return;
     const actionKey = `${barrier}-${action}`;
     setBusyAction(actionKey);
     setFeedback(null);
     setError(null);
     try {
-      const response = await api.post(
+      await api.post(
         "/api/v1/barriers/command", { barrier, action }
       );
-      setFeedback(response.data.message);
-      await loadStatus();
+      await verifyState(barrier,action==="OPEN"?"OPEN":"CLOSED");
     } catch (requestError: any) {
       setError(
         requestError?.response?.data?.detail ||
@@ -171,7 +186,7 @@ function BarriersPage() {
         </div>
         {!manualControlsEnabled && (
           <p className="barrier-disabled-hint">
-            {!deviceReady
+            {!authorized ? "Read only · Private MQTT and administrator access required." : !deviceReady
               ? "Contrôle indisponible : vérifiez la connexion ESP32 / MQTT."
               : "Passez en mode MANUAL pour utiliser les commandes."}
           </p>
@@ -195,7 +210,7 @@ function BarriersPage() {
       </section>
 
       {error && <div className="barriers-alert error"><AlertTriangle size={18} />{error}</div>}
-      {feedback && <div className="barriers-alert success"><ShieldCheck size={18} />{feedback}</div>}
+      {feedback && <div role="status" className="barriers-alert"><ShieldCheck size={18} />{feedback}</div>}
 
       <section className="barrier-connectivity-grid">
         <div className="barrier-connectivity-card">
@@ -219,21 +234,21 @@ function BarriersPage() {
           <div className="barrier-mode-icon"><Lock size={20} /></div>
           <div>
             <h3>Operating mode</h3>
-            <p>Automatic mode follows the sensors. Manual mode enables dashboard commands.</p>
+            <p>{authorized ? "Automatic mode follows the sensors. Manual mode enables dashboard commands." : "Read only. Commands require an administrator and an authorized private MQTT connection."}</p>
           </div>
         </div>
         <div className="barrier-mode-controls">
           <button
             className={`mode-button ${status?.mode === "AUTO" ? "selected" : ""}`}
             onClick={() => void changeMode("AUTO")}
-            disabled={!deviceReady || busyAction !== null || status?.mode === "AUTO"}
+            disabled={!authorized || !deviceReady || busyAction !== null || status?.mode === "AUTO"}
           >
             <Lock size={16} /> AUTO
           </button>
           <button
             className={`mode-button ${status?.mode === "MANUAL" ? "selected" : ""}`}
             onClick={() => void changeMode("MANUAL")}
-            disabled={!deviceReady || busyAction !== null || status?.mode === "MANUAL"}
+            disabled={!authorized || !deviceReady || busyAction !== null || status?.mode === "MANUAL"}
           >
             <Unlock size={16} /> MANUAL
           </button>

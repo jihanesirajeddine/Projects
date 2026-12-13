@@ -4,6 +4,14 @@ from sqlalchemy.orm import Session
 from fastapi import Depends
 
 from app.database import get_db
+from app.security import admin
+from app.services.mqtt_service import commands_enabled
+
+
+def command_access(user=Depends(admin)):
+    if not commands_enabled():
+        raise HTTPException(403, "Controls require a private authenticated TLS broker and explicit activation.")
+
 from app.models.parking_place import ParkingPlace
 from app.schemas.barrier import (
     BarrierActionResponse,
@@ -29,7 +37,7 @@ def read_barrier_status():
     return get_barrier_status()
 
 
-@router.post("/mode", response_model=BarrierActionResponse)
+@router.post("/mode", response_model=BarrierActionResponse, dependencies=[Depends(command_access)])
 def change_barrier_mode(request: BarrierModeRequest):
     """Publish AUTO or MANUAL mode to the ESP32."""
     try:
@@ -40,7 +48,7 @@ def change_barrier_mode(request: BarrierModeRequest):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-@router.post("/command", response_model=BarrierActionResponse)
+@router.post("/command", response_model=BarrierActionResponse, dependencies=[Depends(command_access)])
 def control_barrier(
     request: BarrierCommandRequest,
     db: Session = Depends(get_db),

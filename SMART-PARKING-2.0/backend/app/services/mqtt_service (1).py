@@ -48,7 +48,16 @@ def is_mqtt_connected():
 # PUBLICATION MQTT POUR LES BARRIERES
 # ==========================================
 
+def commands_enabled():
+    return bool(settings.MQTT_ENABLED and settings.MQTT_ALLOW_COMMANDS
+                and settings.MQTT_TLS and settings.MQTT_USERNAME and settings.MQTT_PASSWORD
+                and settings.MQTT_BROKER.lower().rstrip(".") not in
+                {"broker.hivemq.com", "test.mosquitto.org", "broker.emqx.io"})
+
+
 def publish_mqtt_message(topic, payload):
+    if not commands_enabled():
+        return False
 
     if not is_mqtt_connected():
         return False
@@ -357,6 +366,11 @@ def on_message(client, userdata, message):
     try:
 
         # A retained snapshot cannot establish current device activity.
+        if message.topic not in {
+            "smartparking2/demo/parking/status", "smartparking2/demo/sensors/all",
+            "smartparking2/demo/barriers/status", "smartparking2/demo/system/availability",
+        }:
+            return
         if message.retain and message.topic != "smartparking2/demo/system/availability":
             return
         raw_payload = (
@@ -494,6 +508,10 @@ def start_mqtt_service():
         client_id="smartparking2-fastapi-backend",
     )
 
+    if settings.MQTT_TLS:
+        mqtt_client.tls_set(ca_certs=settings.MQTT_CA_FILE)
+    if settings.MQTT_USERNAME:
+        mqtt_client.username_pw_set(settings.MQTT_USERNAME, settings.MQTT_PASSWORD)
     mqtt_client.on_connect = on_connect
 
     mqtt_client.on_message = on_message

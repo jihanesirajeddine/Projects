@@ -171,7 +171,8 @@ function ReservationsPage() {
 
   useEffect(() => {
 
-    void loadReservations();
+    const timer = window.setTimeout(() => void loadReservations(), 0);
+    return () => window.clearTimeout(timer);
 
   }, []);
 

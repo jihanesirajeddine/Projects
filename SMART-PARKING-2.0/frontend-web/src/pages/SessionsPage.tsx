@@ -250,7 +250,8 @@ function SessionsPage() {
 
   useEffect(() => {
 
-    void loadSessions();
+    const timer = window.setTimeout(() => void loadSessions(), 0);
+    return () => window.clearTimeout(timer);
 
   }, []);
 

@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.security import staff
 from app.models.parking_place import ParkingPlace
 from app.schemas.statistics import ParkingStatisticsResponse
 
@@ -107,7 +108,7 @@ def get_parking_statistics(
 REPORT_ZONE = "Africa/Casablanca"
 
 
-@router.get("/report")
+@router.get("/report", dependencies=[Depends(staff)])
 def get_report(start: date | None = None, end: date | None = None,
                db: Session = Depends(get_db)):
     end = end or db.scalar(text("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Casablanca')::date"))

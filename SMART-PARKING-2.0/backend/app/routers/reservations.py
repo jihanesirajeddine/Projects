@@ -1,4 +1,6 @@
 import secrets
+from sqlalchemy import text
+from datetime import timedelta
 
 from datetime import datetime, timezone
 
@@ -145,6 +147,9 @@ def create_reservation(
 
     now = datetime.now(timezone.utc)
 
+    limit_hours=db.scalar(text("SELECT max_booking_hours FROM site_settings WHERE id=1"))
+    if limit_hours and request.end_at-request.start_at > timedelta(hours=limit_hours):
+        raise HTTPException(422, f"Reservation limit: {limit_hours} hours.")
     if request.start_at <= now:
 
         raise HTTPException(

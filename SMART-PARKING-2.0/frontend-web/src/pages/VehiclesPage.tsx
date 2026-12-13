@@ -187,7 +187,8 @@ function VehiclesPage() {
 
   useEffect(() => {
 
-    void loadVehicles();
+    const timer = window.setTimeout(() => void loadVehicles(), 0);
+    return () => window.clearTimeout(timer);
 
   }, []);
 

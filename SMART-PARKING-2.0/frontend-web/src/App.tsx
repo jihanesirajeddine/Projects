@@ -25,7 +25,7 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
+
   Wifi,
   X,
   Zap,
@@ -33,17 +33,20 @@ import {
 
 import { api } from "./services/api";
 
-import ParkingPage from "./pages/ParkingPage";
-import SensorsPage from "./pages/SensorsPage";
-import BarriersPage from "./pages/BarriersPage";
-import ReservationsPage from "./pages/ReservationsPage";
-import SessionsPage from "./pages/SessionsPage"; 
-import VehiclesPage from "./pages/VehiclesPage";
-import PaymentsPage from "./pages/PaymentsPage";
-import AlertsPage, { useAlerts } from "./pages/AlertsPage";
-import HistoryPage from "./pages/HistoryPage";
+const ParkingPage = lazy(() => import("./pages/ParkingPage"));
+const SensorsPage = lazy(() => import("./pages/SensorsPage"));
+const BarriersPage = lazy(() => import("./pages/BarriersPage"));
+const ReservationsPage = lazy(() => import("./pages/ReservationsPage"));
+const SessionsPage = lazy(() => import("./pages/SessionsPage")); 
+const VehiclesPage = lazy(() => import("./pages/VehiclesPage"));
+const PaymentsPage = lazy(() => import("./pages/PaymentsPage"));
+import AlertsPage from "./pages/AlertsPage";
+import { useAlerts } from "./pages/useAlerts";
+const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 
 import "./App.css";
+import Access, {type AccessProps} from "./pages/Access";
+const SettingsPage=lazy(()=>import("./pages/SettingsPage"));
 
 const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
 
@@ -134,7 +137,14 @@ function formatDate(value?: string | null) {
   }).format(date);
 }
 
-function App() {
+function App(){
+  return <Access>{props=><Workspace key={props.user.id} {...props} />}</Access>;
+}
+
+function Workspace(props:AccessProps) {
+  const {user,config,logout}=props;
+  const [folded,setFolded]=useState(false);
+  const viewer=user.role==="viewer";
   const [activePage, setActivePage] = useState<PageName>("Dashboard");
 
   const alerts = useAlerts(activePage === "Alerts");
@@ -202,21 +212,27 @@ function App() {
   }, []);
 
   useEffect(() => {
-    void loadDashboard(true);
+    if (activePage!=="Dashboard") {
+      const check=()=>api.get<HealthResponse>("/health").then(r=>setHealth(r.data)).catch(()=>setHealth(null));
+      void check();
+      const timer=setInterval(check,15000);
+      return ()=>clearInterval(timer);
+    }
+    const initial = window.setTimeout(() => void loadDashboard(true), 0);
 
     const interval = window.setInterval(() => {
       void loadDashboard(false);
     }, 5000);
 
-    return () => window.clearInterval(interval);
-  }, [loadDashboard]);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+  }, [loadDashboard,activePage]);
 
   const apiOnline = health !== null;
   const times = [statistics?.last_updated, ...sensors.map(s => s.measured_at)];
   const outdated = health?.mqtt !== "connected" || sensors.length < 6 ||
     times.some(t => {
       const age = (lastRefresh?.getTime() ?? 0) - Date.parse(t ?? "");
-      return !(age >= -2000 && age <= 15000);
+      return !(age >= -2000 && age <= config.site.sensor_seconds * 1000);
     });
 
   const occupancyRate = statistics
@@ -253,12 +269,14 @@ function App() {
   ];
 
   const navigate = (page: string) => {
+    if(viewer && ["Reservations","Sessions","Vehicles","Payments","Statistics"].includes(page))return;
     setActivePage(page as PageName);
+    window.scrollTo(0,0);
     setSidebarOpen(false);
   };
 
   return (
-    <div className="app-shell">
+    <div className={["app-shell",user.compact?"compact":"",folded?"folded":""].join(" ")}>
 
       {/* SIDEBAR */}
 
@@ -270,12 +288,12 @@ function App() {
           </div>
 
           <div>
-            <h2>SMART PARKING</h2>
+            <h2 title={config.site.name}>{config.site.name}</h2>
             <span>MANAGEMENT SYSTEM</span>
           </div>
 
           <button
-            className="mobile-close"
+            className="mobile-close" aria-label="Close navigation"
             onClick={() => setSidebarOpen(false)}
           >
             <X size={19} />
@@ -284,12 +302,12 @@ function App() {
 
         <div className="sidebar-content">
 
-          {navigation.map((group) => (
+          {navigation.filter(g=>!viewer || g.title!=="MANAGEMENT").map((group) => (
             <div className="nav-group" key={group.title}>
 
               <p className="nav-title">{group.title}</p>
 
-              {group.items.map((item) => (
+              {group.items.filter(i=>!viewer || i.name!=="Statistics").map((item) => (
                 <button
                   key={item.name}
                   className={`nav-item ${
@@ -332,12 +350,12 @@ function App() {
             <span>Version 1.0.0</span>
           </div>
 
-          <button className="profile-button">
-            <div className="avatar">AD</div>
+          <button className="profile-button" title="Sign out" aria-label="Sign out" onClick={logout}>
+            <div className="avatar">{user.username.slice(0,2).toUpperCase()}</div>
 
             <div className="profile-info">
-              <strong>Administrator</strong>
-              <span>System Manager</span>
+              <strong>{user.username}</strong>
+              <span>{user.role} · Sign out</span>
             </div>
 
             <LogOut size={17} />
@@ -365,7 +383,8 @@ function App() {
 
             <button
               className="mobile-menu"
-              onClick={() => setSidebarOpen(true)}
+              aria-label="Toggle navigation"
+              onClick={() => window.innerWidth>760 ? setFolded(v=>!v) : setSidebarOpen(true)}
             >
               <Menu size={22} />
             </button>
@@ -407,7 +426,7 @@ function App() {
               aria-label={alerts.failed ? "Alerts unavailable" : `Notifications, ${unread} unread`}>
               <Bell size={19} />
               {alerts.failed ? <span className="alert-count">!</span> :
-                unread > 0 ? <span className="alert-count">{unread > 99 ? "99+" : unread}</span> : null}
+                user.badge && unread > 0 ? <span className="alert-count">{unread > 99 ? "99+" : unread}</span> : null}
             </button>
 
           </div>
@@ -417,6 +436,7 @@ function App() {
         {/* CONTENT */}
 
         <div className="page-content">
+          <Suspense fallback={<p role="status">Loading…</p>}>
 
           {activePage === "Dashboard" ? (
 
@@ -904,7 +924,7 @@ function App() {
 
           ) : activePage === "Barriers" ? (
 
-            <BarriersPage />
+            <BarriersPage authorized={config.infrastructure.commands} />
 
           ) : activePage === "Reservations" ? (
 
@@ -927,34 +947,9 @@ function App() {
             <SessionsPage />
 
           ) : (
-
-
-            
-
-            <div className="coming-soon panel">
-
-              <div className="coming-icon">
-                <SlidersHorizontal size={32} />
-              </div>
-
-              <h2>{activePage}</h2>
-
-              <p>
-                This module is being developed.
-                It will be connected to the SMART PARKING backend.
-              </p>
-
-              <button
-                className="primary-button"
-                onClick={() => navigate("Dashboard")}
-              >
-                Return to Dashboard
-              </button>
-
-            </div>
-
+            <SettingsPage {...props} />
           )}
-
+          </Suspense>
         </div>
 
       </main>
