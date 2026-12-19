@@ -1,0 +1,112 @@
+/* Smart Parking 2.1 | theme only. All files are local. */
+@font-face{font-family:ManropeSP;src:url(500.ttf) format('truetype');font-style:normal;font-weight:100 599;font-display:swap}
+@font-face{font-family:ManropeSP;src:url(800.ttf) format('truetype');font-style:normal;font-weight:600 900;font-display:swap}
+:root:root{--sp-brand:#5846ea;--sp-ink:#15152c;--sp-text:#646781;--sp-surface:#f6f7fb;--sp-line:#e5e6f0;--sp-lilac:#eeecff;--sp-mint:#e2f9f1;--sp-good:#047459;--sp-bad:#b23e38;--sp-shadow:0 5px 16px #16103307;--blue:var(--sp-brand);--muted:var(--sp-text);--green:var(--sp-good);--red:var(--sp-bad);--border:var(--sp-line);--navy:var(--sp-ink);background:var(--sp-surface);color:var(--sp-ink)}
+#root :is(.signin,.app-shell,.signin *,.app-shell *){font-family:ManropeSP,"Segoe UI",sans-serif}
+#root :is(button,a,input,select,textarea):focus-visible{outline:3px solid #8473ff;outline-offset:3px}
+#root :is(button,a){transition:color .17s,background-color .17s,box-shadow .17s,transform .17s}
+#root :is(h1,h2,h3){letter-spacing:-.035em}
+#root :is(input,select,textarea){accent-color:var(--blue)}
+#root :is(input:not([type=checkbox],[type=radio]),select,textarea){border-radius:12px}
+#root :is(input,select,textarea):focus{border-color:var(--blue)}
+#root .app-shell{background:var(--sp-surface);color:var(--sp-ink)}
+#root .signin{background:var(--sp-surface);color:var(--sp-ink);padding:clamp(14px,4vw,68px)}
+#root .signin section{width:min(100%,990px);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;column-gap:30px;padding:14px;background:white;border:1px solid var(--border);border-radius:32px;box-shadow:0 20px 75px #22206110}
+#root .signin section::before{content:"";grid-row:1/3;border-radius:22px;min-height:505px;background:#5946eb url(city.svg) bottom center / 100% auto no-repeat}
+#root .sign-brand{margin:38px 24px 0 16px;letter-spacing:-.5px;font-size:18px}
+#root .sign-brand::before{content:"";background:url(mark.svg) center/cover;width:38px;height:38px}
+#root .sign-brand svg,#root .brand-icon svg{display:none}
+#root .sign-brand span{color:var(--blue)}
+#root .signin form{border:0;box-shadow:none;padding:32px 40px 32px 16px;color:var(--sp-ink)}
+#root .signin h1{font-size:32px}
+#root .signin input{background:var(--sp-surface);border-color:var(--border);min-height:48px}
+#root .signin .access-primary{min-height:48px;align-items:center}
+#root .sidebar{background:#fff;color:var(--sp-ink);border-right:1px solid var(--border)}
+#root .brand{border-color:var(--border);height:80px}
+#root .brand-icon{background:url(mark.svg) center/contain no-repeat;flex:none}
+#root .brand span,#root .nav-title,#root .profile-info span{color:var(--sp-text)}
+#root .brand h2{letter-spacing:-.45px;font-size:15px}
+#root .sidebar-content{scrollbar-color:#dad7f5 transparent}
+#root .sidebar-bottom{border-color:var(--border)}
+#root .sidebar :is(.nav-item,.profile-button,.mobile-close){color:#4c4e69;border-radius:13px}
+#root .nav-item{font-weight:600;letter-spacing:-.15px;font-size:13px}
+#root .sidebar :is(.nav-item,.profile-button):hover{background:var(--sp-lilac);color:var(--blue)}
+#root .sidebar .nav-item.active{background:var(--blue);color:white;box-shadow:0 5px 13px #5846ea25}
+#root .sidebar .nav-item.active svg{color:white}
+#root :is(.avatar,.system-icon,.support-card,.stat-icon.blue,.stat-icon.purple,.sensor-stat-icon.blue,.sensor-stat-icon.purple){color:var(--blue);background:var(--sp-lilac);border-radius:13px}
+#root .support-card :is(p,span,.support-icon){color:#504998}
+#root .topbar{min-height:80px;border-color:var(--border)}
+#root .topbar h1{color:var(--sp-ink);font-size:22px}
+#root :is(.breadcrumb,.breadcrumb strong,.panel-header p,.stat-description,.parking-legend span,.system-info p,.parking-footer,.dashboard-footer){color:var(--sp-text)}
+#root :is(.icon-button,.mobile-menu){border-radius:13px;color:#535570;background:var(--sp-surface);border-color:transparent}
+#root :is(.icon-button,.mobile-menu):hover{color:var(--blue);background:var(--sp-lilac)}
+#root :is(.connection-badge.online,.stat-icon.green,.system-status.online){background:var(--sp-mint);color:var(--sp-good)}
+#root .page-content{padding-top:24px}
+#root .welcome-section{background:#5946eb url(city.svg) right 20px bottom / auto 99% no-repeat;color:white;border-radius:24px;padding:23px 208px 23px 27px;min-height:146px;align-items:flex-start;justify-content:center;flex-direction:column;gap:14px}
+#root .welcome-section h2{font-size:clamp(23px,2.2vw,32px);line-height:1.25;color:white}
+#root .welcome-section p{font-size:13px;color:#f4f2ff;line-height:1.55}
+#root .welcome-section .last-update{color:#fff;font-weight:500}
+#root .parking-page .welcome-section{margin-bottom:0}
+#root :is(.panel,.stat-card,.vehicle-stat-card,.session-stat,.reservation-stat,.sessions-table-panel,.vehicles-table-panel,.reservations-table-panel,.mp-panel,.sensor-stat-card,.sensor-device-card,.sensor-chart-panel,.sensor-history-panel,.sensors-overview-panel,.barrier-card,.barrier-connectivity-card,.barrier-mode-panel,.alerts-summary button,.log-summary article,.rp article,.rp form,.prefs article,.cash article,.alerts-page article,.log article,.cash-modal,.parking-modal,.mp-modal,.reservation-form,.session-form,.vehicle-form){
+ border-radius:21px;box-shadow:var(--sp-shadow);border-color:var(--border)}
+#root :is(.stat-card,.panel,.sensor-stat-card,.vehicle-stat-card,.session-stat,.reservation-stat,.prefs,.cash,.rp,.log,.alerts-page){color:var(--sp-ink)}
+#root .stat-icon{border-radius:13px}
+#root .stat-card h3{font-size:30px;letter-spacing:-.055em}
+#root .stat-top span{color:#535570}
+#root .stat-description{font-size:11px}
+#root .panel-header h3{font-size:17px}
+#root .panel-header p{font-size:12px}
+#root .parking-space{border-radius:17px;padding:16px}
+#root .parking-space.free{background:var(--sp-mint);color:var(--sp-good);border:1.5px dashed #65c6aa}
+#root .parking-space.occupied{color:var(--sp-bad);background:var(--sp-surface) url(car.svg) right 14px center / min(39%,110px) auto no-repeat;border-color:var(--border)}
+#root .parking-space.occupied:nth-child(3n){background-image:url(coral.svg)}
+#root .parking-space.occupied .space-top svg{opacity:0}
+#root .space-top{font-size:19px;color:var(--sp-ink)}
+#root .space-status{font-size:11px}
+#root .parking-space.free .space-top svg{color:var(--sp-good)}
+#root .parking-space.unknown{background:#fff7e6;color:#985404;border-color:#f5dfb4}
+#root .space-distance{opacity:1}
+#root .system-note{background:var(--sp-lilac);border:0;border-radius:15px;color:#5346af}
+#root .system-note svg{color:var(--blue)}
+#root .more-button,#root :is(.prefs,.rp,.cash,.alerts-page,.log) small{color:var(--blue)}
+#root .more-button{font-size:12px}
+#root .page-content :is(.mp-page-heading,.sessions-header,.vehicles-header,.reservations-header,.barriers-intro,.sensors-header,header) h2{color:var(--sp-ink);font-weight:800}
+#root :is(.reservation-create,.reservation-submit,.session-create,.session-submit,.vehicle-add,.vehicle-submit,.mp-button-primary,.primary-button,.access-primary,.log-primary,.rp-apply,.cash button[type=submit],.mode-button.active,.prefs button[aria-pressed=true],.alerts-tools button[aria-pressed=true],.cash button[aria-pressed=true]){
+ background:var(--blue);color:white;border-radius:13px;border-color:var(--blue);box-shadow:0 3px 8px #5846ea15}
+#root :is(.reservation-create,.reservation-submit,.session-create,.session-submit,.vehicle-add,.vehicle-submit,.mp-button-primary,.primary-button,.access-primary,.log-primary,.rp-apply,.cash button[type=submit]):hover:not(:disabled){background:#4635c9;color:white}
+#root :is(.cash,.rp,.prefs,.alerts-tools,.log-buttons) button:not([aria-pressed=true],.cash-close,.access-primary,.rp-apply,.log-primary,[type=submit]){color:#503bd3;background:var(--sp-lilac);border-radius:12px}
+#root :is(.cash,.rp,.prefs,.alerts-tools,.log-buttons) button:not(:disabled,.cash-close):hover{background:#4635c9;color:#fff}
+#root :is(.cash-metrics article:not(:first-child) svg,.alerts-summary button[data-view=all] svg){color:var(--blue)}
+#root :is(.parking-search,.reservation-search,.session-search,.vehicle-search,.mp-search){background:var(--sp-surface);border-color:var(--border);border-radius:14px}
+#root :is(.parking-search,.reservation-search,.session-search,.vehicle-search,.mp-search):focus-within{border-color:var(--blue)}
+#root .page-content table thead th{color:#5b5d77;background:#f6f6fc;letter-spacing:.035em;font-size:11px}
+#root .page-content table tbody tr:hover{background-color:#f8f7ff}
+#root .page-content table td{border-color:#eeeff6}
+#root .page-content :is(.parking-total-badge,.status-confirmed,.status-active){color:#513dc8;background:var(--sp-lilac)}
+@media(max-width:990px){
+ #root .welcome-section{padding-right:165px;background-position:right 8px bottom;background-size:155px auto}
+ #root .parking-space.occupied{background-position:right 7px center;background-size:min(34%,88px) auto}
+}
+@media(max-width:760px){
+ #root .topbar{min-height:70px}
+ #root .page-content{padding:16px}
+ #root .topbar h1{font-size:18px}
+ #root .signin section{display:block;max-width:450px;padding:20px}
+ #root .signin section::before{display:block;min-height:175px;background-size:auto 100%}
+ #root .sign-brand{margin:20px 0 0;font-size:16px}
+ #root .signin form{padding:16px 0 0}
+ #root .welcome-section{padding:18px;min-height:156px;border-radius:21px;gap:12px;background-size:136px auto;background-position:right bottom}
+ #root .welcome-section p{max-width:60%;font-size:12px}
+ #root .welcome-section .last-update{font-size:10px}
+ #root .parking-page .welcome-section{background-image:none}
+ #root .parking-space{padding:13px}
+}
+@media(max-width:390px){
+ #root .welcome-section{background-size:104px auto}
+ #root .parking-space.occupied{background-size:32% auto;background-position:right 7px top 14px}
+}
+@media(prefers-reduced-motion:reduce){#root :is(button,a){transition:none}}
+
+/* Management pages */
+#root :is(.reservations-eyebrow,.sessions-eyebrow,.vehicles-eyebrow,.reservation-stat svg,.session-stat svg,.vehicle-stat-card svg,.event-log small){color:var(--sp-brand)}
+#root :is(.reservations-header p,.sessions-header p,.vehicles-header p,.reservation-stat span,.session-stat span,.vehicle-stat-card span){color:var(--sp-text)}

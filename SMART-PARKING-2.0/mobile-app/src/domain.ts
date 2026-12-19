@@ -8,6 +8,7 @@ export type Ticket = {
   status: string;
   qr: string;
   mine: boolean;
+  payment?: { method: "test" | "onsite"; cents: number; receipt: string };
   arrival?: number;
   departure?: number;
 };
@@ -16,6 +17,11 @@ export type Data = {
   rows: Ticket[];
   cars: Car[];
   rate: number;
+  spots?: {
+    last: "free" | "occupied" | null;
+    at: number | null;
+    reason: string;
+  }[];
   sensors: (number | null)[];
   source: string;
   gates: Record<string, string>;

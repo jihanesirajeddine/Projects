@@ -35,33 +35,33 @@ export const City = React.memo(function City() {
       <Defs>
         <LinearGradient id="metal" x2="0%" y2="100%">
           <Stop stopColor="#fff" />
-          <Stop offset=".48" stopColor="#e4e9ff" />
-          <Stop offset=".7" stopColor="#96a6db" />
+          <Stop offset="0.48" stopColor="#e4e9ff" />
+          <Stop offset="0.7" stopColor="#96a6db" />
           <Stop offset="1" stopColor="#586494" />
         </LinearGradient>
         <LinearGradient id="glass" x2="100%" y2="60%">
           <Stop stopColor="#7995cd" />
-          <Stop offset=".54" stopColor="#253256" />
+          <Stop offset="0.54" stopColor="#253256" />
           <Stop offset="1" stopColor="#10172d" />
         </LinearGradient>
       </Defs>
-      <Circle cx={203} cy={122} r={105} fill="#aea2ff" opacity=".35" />
-      <Circle cx={203} cy={122} r={88} fill="#bfb5ff" opacity=".37" />
-      <Circle cx={203} cy={122} r={69} fill="#dedbff" opacity=".51" />
+      <Circle cx={203} cy={122} r={105} fill="#aea2ff" opacity="0.35" />
+      <Circle cx={203} cy={122} r={88} fill="#bfb5ff" opacity="0.37" />
+      <Circle cx={203} cy={122} r={69} fill="#dedbff" opacity="0.51" />
       {[85, 60, 80, 101, 54, 125, 78, 114, 65].map((h, i) => (
         <G
           key={i}
           transform={"translate(" + (43 + i * 31) + " " + (175 - h) + ")"}
         >
           <Rect width={30} height={h} fill={i % 2 ? "#7260e9" : "#897afa"} />
-          <Rect x={21} width={9} height={h} fill="#4332c2" opacity=".36" />
+          <Rect x={21} width={9} height={h} fill="#4332c2" opacity="0.36" />
           {Array.from({ length: Math.floor(h / 11) }, (_, k) => (
             <Path
               key={k}
               d={"M4 " + (6 + k * 10) + " h4 m4 0h4"}
               stroke="#e1dfff"
               strokeWidth={3}
-              opacity={k % 3 ? ".41" : ".16"}
+              opacity={k % 3 ? "0.41" : "0.16"}
             />
           ))}
         </G>
@@ -71,7 +71,7 @@ export const City = React.memo(function City() {
         d="M54 176L300 139M22 208L300 160M136 230L300 195"
         stroke="#b5adff"
         strokeWidth={3}
-        opacity=".7"
+        opacity="0.7"
       />
       <Path d="M258 81V162" stroke="#292374" strokeWidth={6} />
       <Rect x={230} y={31} rx={11} width={51} height={55} fill="#251d93" />
@@ -96,7 +96,7 @@ export const City = React.memo(function City() {
         rx={134}
         ry={21}
         fill="#1d146c"
-        opacity=".73"
+        opacity="0.73"
         transform="rotate(-6 159 179)"
       />
       <G transform="translate(0 2)">
@@ -144,7 +144,7 @@ export const City = React.memo(function City() {
         <Path
           d="M103 115L139 93L149 93L120 117Z"
           fill="#9eb6ef"
-          opacity=".26"
+          opacity="0.26"
         />
         <Path d="M151 124Q177 94 190 95Q223 94 245 111Z" fill="url(#glass)" />
         <Path d="M205 95L208 117" stroke="#dee3ff" strokeWidth={4} />
@@ -190,7 +190,7 @@ export function TopCar({ red = false }: { red?: boolean }) {
         height={44}
         rx={16}
         fill="#202243"
-        opacity=".16"
+        opacity="0.16"
       />
       <Rect
         x={2}

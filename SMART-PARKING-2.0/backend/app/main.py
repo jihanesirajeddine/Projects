@@ -7,7 +7,7 @@ from app.config import settings
 from app.database import test_database_connection
 from app.services.mqtt_service import start_mqtt_service, stop_mqtt_service, is_mqtt_connected
 from app.services.alert_service import start_monitor, stop_monitor
-from app import security
+from app import security, mobile_api
 from app.routers import (alerts, payments, parking, sensors, history, statistics, barriers,
                          reservations, sessions, vehicles, settings as site)
 
@@ -27,16 +27,23 @@ async def lifespan(app):
 
 app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan)
 origins = [settings.WEB_ORIGIN.rstrip("/"), "http://localhost:5173","http://127.0.0.1:5173"]
-app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,
+mobile_origins = ["http://localhost:8081","http://127.0.0.1:8081"]
+app.add_middleware(CORSMiddleware,allow_origins=origins+mobile_origins,allow_credentials=True,
                    allow_methods=["GET","POST","PATCH","PUT","DELETE"],
-                   allow_headers=["Content-Type","X-Parking-Client"])
+                   allow_headers=["Content-Type","X-Parking-Client","Authorization"])
 
 
 @app.middleware("http")
 async def protect(request:Request,call_next):
+    origin=request.headers.get("origin")
+    if origin in mobile_origins and origin not in origins and not request.url.path.startswith("/mobile/"):
+        return JSONResponse({"detail":"Use the mobile API."},status_code=403)
     if request.method not in ("GET","HEAD","OPTIONS"):
-        origin=request.headers.get("origin")
-        if (origin and origin not in origins) or request.headers.get("X-Parking-Client")!="web":
+        if request.url.path.startswith("/mobile/"):
+            # Native clients have no Origin. Mobile sessions use bearer tokens only.
+            if origin and origin not in mobile_origins:
+                return JSONResponse({"detail":"Mobile origin rejected."},status_code=403)
+        elif (origin and origin not in origins) or request.headers.get("X-Parking-Client")!="web":
             return JSONResponse({"detail":"Client header or origin rejected."},status_code=403)
     response=await call_next(request)
     response.headers["Cache-Control"]="no-store"
@@ -52,6 +59,7 @@ async def invalid(request,exc):
                         status_code=422)
 
 
+app.include_router(mobile_api.router)
 app.include_router(security.router)
 app.include_router(site.router)
 for module in (parking,sensors,history,statistics,barriers,alerts):

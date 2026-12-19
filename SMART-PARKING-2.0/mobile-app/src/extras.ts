@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Platform, Share } from "react-native";
 import { active, stamp, Ticket, min } from "./domain";
 let queue = Promise.resolve();
@@ -11,13 +12,25 @@ export function reminders(
   queue = queue
     .then(async () => {
       const n = await import("expo-notifications");
-      if (Platform.OS === "android")
-        await n.setNotificationChannelAsync("parking", {
-          name: "Parking",
-          importance: n.AndroidImportance.DEFAULT,
-        });
       await n.cancelAllScheduledNotificationsAsync();
       if (!enabled) return;
+      let channelId: string | undefined;
+      if (
+        Platform.OS === "android" &&
+        Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
+      ) {
+        try {
+          const channel = await n.setNotificationChannelAsync("parking", {
+            name: "Parking",
+            importance: n.AndroidImportance.DEFAULT,
+          });
+          if (channel) channelId = channel.id;
+        } catch {
+          console.warn(
+            "Canal Parking indisponible, utilisation du canal par défaut.",
+          );
+        }
+      }
       let p = await n.getPermissionsAsync();
       if (!p.granted && ask) p = await n.requestPermissionsAsync();
       if (!p.granted) return;
@@ -46,7 +59,7 @@ export function reminders(
               trigger: {
                 type: n.SchedulableTriggerInputTypes.DATE,
                 date: new Date(date),
-                channelId: "parking",
+                ...(channelId ? { channelId } : {}),
               },
             });
         }
@@ -80,6 +93,16 @@ export async function exportTicket(r: Ticket, svg: any) {
     png +
     '"><p>' +
     esc(r.id) +
+    (r.payment
+      ? "<br>" +
+        esc(r.payment.receipt) +
+        " · " +
+        (r.payment.cents / 100).toFixed(2) +
+        " MAD<br>" +
+        (r.payment.method === "test"
+          ? "Simulation sans débit"
+          : "Sur place • encaissement non vérifié")
+      : "") +
     "</p></body></html>";
   const file = await Print.printToFileAsync({ html });
   if (await Sharing.isAvailableAsync())

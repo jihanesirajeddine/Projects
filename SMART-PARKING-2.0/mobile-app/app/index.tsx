@@ -12,7 +12,6 @@ import {
   ScrollView,
   TextInput,
   Share,
-  Linking,
   KeyboardAvoidingView,
   Platform,
   BackHandler,
@@ -24,7 +23,8 @@ import { StatusBar } from "expo-status-bar";
 import Icon from "@expo/vector-icons/Feather";
 import QRCode from "react-native-qrcode-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as Location from "expo-location";
+import { Schedule } from "../src/Schedule";
+import { Directions } from "../src/Directions";
 import * as Photos from "expo-image-picker";
 import * as Crypto from "expo-crypto";
 import Store from "@react-native-async-storage/async-storage";
@@ -70,6 +70,8 @@ export default function Mobile() {
     [history, H] = useState<string[]>([]),
     scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [d, D] = useState<Data>(sample),
+    [method, setMethod] = useState<"test" | "onsite">("onsite"),
+    [decline, setDecline] = useState(false),
     [demo, M] = useState(true),
     [token, T] = useState(""),
     [online, O] = useState(true),
@@ -96,8 +98,7 @@ export default function Mobile() {
   const [perm, ask] = useCameraPermissions(),
     [scan, SC] = useState(""),
     [verified, R] = useState<Ticket>(),
-    [answer, AN] = useState(""),
-    [distance, DI] = useState("");
+    [answer, AN] = useState("");
   const fade = useRef(new Animated.Value(0)).current,
     session = useRef(0),
     mounted = useRef(false);
@@ -134,7 +135,6 @@ export default function Mobile() {
     sessionTitle = tr("Stationnement", "Parking session", "مدة الوقوف"),
     free = tr("Libre", "Free", "شاغر"),
     occupied = tr("Occupée", "Occupied", "مشغول"),
-    unknown = tr("Inconnue", "Unknown", "غير معروف"),
     reserved = tr("Réservée", "Reserved", "محجوز"),
     ai = tr("Prévisions", "Forecasts", "التوقعات"),
     maps = tr("Itinéraire", "Directions", "الاتجاهات"),
@@ -227,7 +227,7 @@ export default function Mobile() {
     Animated.timing(fade, {
       toValue: 1,
       duration: 600,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     }).start();
     const t = setInterval(() => N(Date.now()), 1000);
     const delay = setTimeout(async () => {
@@ -341,7 +341,21 @@ export default function Mobile() {
   const stale = !demo && (!online || now - last > 16000);
   const vs = stale ? Array(6).fill(null) : d.sensors;
   const states = places.map((_, i) => state(vs[i], i)),
-    count = states.filter((x) => x === "free").length;
+    count = states.filter(
+      (x, i) => x === "free" && !conflict(d.rows, places[i], now, now + 1),
+    ).length;
+  const missing = states.filter((x) => x === "unknown").length;
+  function signal(i: number) {
+    const info = d.spots?.[i];
+    if (stale) return tr("Hors ligne", "Offline", "غير متصل");
+    if (info?.last) {
+      const past = info.last === "free" ? free : occupied;
+      return tr("Dernier état", "Last seen", "آخر حالة") + " · " + past;
+    }
+    return info?.reason === "echo"
+      ? tr("Sans écho", "No echo", "لا صدى")
+      : tr("Signal absent", "No signal", "لا إشارة");
+  }
   const start = parse(date, time),
     end = start + Number(duration) * min,
     amount = fee(start, end, d.rate);
@@ -412,7 +426,21 @@ export default function Mobile() {
         conflict(d.rows, sel, start, end, edit, plate)
       )
         throw Error(invalid);
+      if (method === "test" && decline)
+        throw Error(
+          tr(
+            "Carte de test refusée. Changez de carte ou payez sur place.",
+            "Test card declined. Change card or pay on site.",
+            "البطاقة التجريبية مرفوضة",
+          ),
+        );
+      const cents = Math.round(amount * 100);
       let row: Ticket = {
+        payment: {
+          method,
+          cents,
+          receipt: "SPM-" + Crypto.randomUUID().slice(0, 8).toUpperCase(),
+        },
         id: edit || "SP-" + Crypto.randomUUID().slice(0, 8).toUpperCase(),
         qr: editing?.qr || Crypto.randomUUID(),
         place: sel,
@@ -429,7 +457,15 @@ export default function Mobile() {
           rows: [...d.rows.filter((r) => r.id !== edit), row],
         });
       else {
-        let x = await api("book", { id: edit, place: sel, start, end, plate });
+        let x = await api("book", {
+          method,
+          cents,
+          id: edit,
+          place: sel,
+          start,
+          end,
+          plate,
+        });
         row = x.rows.find(
           (r: Ticket) =>
             r.mine && r.place === sel && r.start === start && active(r),
@@ -711,15 +747,21 @@ export default function Mobile() {
           </>,
         )}
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-          {txt(count, 51, true, "white")}
+          {txt(missing === 4 ? "—" : count, 51, true, "white")}
           {txt("/ 4", 23, true, "#d6d1ff")}
         </View>
         {txt(
-          tr(
-            count === 1 ? "place libre" : "places libres",
-            count === 1 ? "free space" : "free spaces",
-            "أماكن شاغرة",
-          ),
+          missing
+            ? tr(
+                "places libres confirmées",
+                "confirmed free",
+                "أماكن متاحة مؤكدة",
+              )
+            : tr(
+                count === 1 ? "place libre" : "places libres",
+                count === 1 ? "free space" : "free spaces",
+                "أماكن شاغرة",
+              ),
           15,
           true,
           "white",
@@ -855,7 +897,7 @@ export default function Mobile() {
                     (st === "busy"
                       ? occupied
                       : st === "unknown"
-                        ? unknown
+                        ? signal(i)
                         : open
                           ? free
                           : reserved) +
@@ -870,6 +912,14 @@ export default function Mobile() {
           </View>
         </React.Fragment>
       ))}
+      {!!missing &&
+        note(
+          tr(
+            "Les derniers états ne garantissent pas la disponibilité. Touchez la place pour les détails.",
+            "Last known states are not live. Tap a space for details.",
+            "البيانات السابقة ليست مباشرة. اضغط للتفاصيل.",
+          ),
+        )}
     </View>
   );
   const strip = (ic: I, title: string, sub: string, action: () => void) => (
@@ -924,6 +974,30 @@ export default function Mobile() {
       )}
     </View>
   );
+  function receipt(r: Ticket) {
+    const pay = r.payment;
+    if (!pay) return null;
+    const state =
+      r.status === "CANCELLED"
+        ? tr("Règlement annulé", "Voided", "ملغى")
+        : pay.method === "test"
+          ? tr(
+              "Paiement simulé • aucun débit",
+              "Test payment • no charge",
+              "دفع تجريبي",
+            )
+          : tr(
+              "Sur place • encaissement non vérifié",
+              "On site • collection unverified",
+              "في الموقع • غير مؤكد",
+            );
+    return (
+      <View style={{ gap: 5, paddingVertical: 8 }}>
+        {txt(state, 14, true, accent)}
+        {note((pay.cents / 100).toFixed(2) + " MAD  ·  " + pay.receipt)}
+      </View>
+    );
+  }
   const bookingCard = (r: Ticket) => (
     <View key={r.id}>
       {box(
@@ -950,6 +1024,7 @@ export default function Mobile() {
           )}
           {txt(stamp(r.start) + " → " + stamp(r.end), 15, true)}
           {note(r.plate + "   •   " + r.id)}
+          {receipt(r)}
           {btn(ticket, () => open(r), "credit-card", true)}
         </>,
       )}
@@ -971,6 +1046,8 @@ export default function Mobile() {
   }
   const result = (p: string) => {
     S(p);
+    setMethod(editing?.payment?.method || "onsite");
+    setDecline(false);
     go("confirm");
   };
   function content(): React.ReactNode {
@@ -1261,10 +1338,13 @@ export default function Mobile() {
             {upcoming[0] && bookingCard(upcoming[0])}
             {note(
               states.includes("unknown")
-                ? unknown + " · " + states.filter((x) => x === "unknown").length
+                ? tr("Mesures en direct", "Live readings", "قياسات مباشرة") +
+                    " · " +
+                    (4 - missing) +
+                    "/4"
                 : tr("Occupation", "Occupancy", "الإشغال") +
                     " · " +
-                    (4 - count) * 25 +
+                    states.filter((x) => x === "busy").length * 25 +
                     " %",
             )}
           </>
@@ -1304,7 +1384,28 @@ export default function Mobile() {
             {box(
               <>
                 {txt(sel, 42, true, accent)}
-                {txt({ busy: occupied, free, unknown }[states[i]], 19, true)}
+                {txt(
+                  states[i] === "unknown"
+                    ? signal(i)
+                    : states[i] === "busy"
+                      ? occupied
+                      : free,
+                  19,
+                  true,
+                )}
+                {states[i] === "unknown" &&
+                  note(
+                    (d.spots?.[i]?.at ? stamp(d.spots[i].at!) + " · " : "") +
+                      (d.spots?.[i]?.reason === "echo"
+                        ? tr("Sans écho. ", "No echo. ", "لا صدى. ")
+                        : "") +
+                      tr(
+                        "Occupation à vérifier. Consultez le capteur et sa connexion.",
+                        "Occupancy unconfirmed. Check the sensor and its connection.",
+                        "تحقق من اتصال المستشعر.",
+                      ),
+                  )}
+                {link(maps, "navigation", () => go("maps"))}
                 {note(
                   d.rate +
                     " MAD/h   ·   S" +
@@ -1361,60 +1462,20 @@ export default function Mobile() {
                     {txt("FS · El Jadida", 19, true)}
                   </>,
                 )}
-                {field(
-                  "date",
-                  tr(
-                    "Date · AAAA-MM-JJ",
-                    "Date · YYYY-MM-DD",
-                    "التاريخ YYYY-MM-DD",
-                  ),
-                  date,
-                  Z,
-                )}
-                {row(
-                  [0, 1, 2].map((i) =>
-                    chip(
-                      [
-                        tr("Aujourd’hui", "Today", "اليوم"),
-                        tr("Demain", "Tomorrow", "غداً"),
-                        stamp(now + 48 * hour).slice(0, 5),
-                      ][i],
-                      () => Z(day(now + i * 24 * hour)),
-                      date === day(now + i * 24 * hour),
-                    ),
-                  ),
-                )}
-                <View style={{ flexDirection: flow, gap: 9 }}>
-                  <View style={{ flex: 1 }}>
-                    {field(
-                      "time",
-                      tr("Arrivée · HH:MM", "Arrival · HH:MM", "الوصول HH:MM"),
-                      time,
-                      X,
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    {field(
-                      "duration",
-                      tr(
-                        "Durée (minutes)",
-                        "Duration (minutes)",
-                        "المدة بالدقائق",
-                      ),
-                      duration,
-                      V,
-                    )}
-                  </View>
-                </View>
-                {row(
-                  [30, 60, 120, 180].map((v) =>
-                    chip(
-                      v === 30 ? "30 min" : v / 60 + " h",
-                      () => V(String(v)),
-                      Number(duration) === v,
-                    ),
-                  ),
-                )}
+                <Schedule
+                  date={date}
+                  time={time}
+                  duration={duration}
+                  locked={!!editing?.arrival}
+                  lang={lang}
+                  dark={dark}
+                  change={(a, b, c) => {
+                    Z(a);
+                    X(b);
+                    V(c);
+                    F("");
+                  }}
+                />
                 {Number.isFinite(end) &&
                   note("→ " + stamp(end) + "   •   " + amount + " MAD")}
                 {row(
@@ -1427,6 +1488,14 @@ export default function Mobile() {
                   </>,
                   true,
                 )}
+                {!d.cars.length &&
+                  note(
+                    tr(
+                      "Ajoutez votre véhicule pour réserver.",
+                      "Add a vehicle to book a space.",
+                      "أضف مركبة للحجز",
+                    ),
+                  )}
                 {row(
                   d.cars.map((c) =>
                     chip(c.plate, () => C(c.plate), plate === c.plate),
@@ -1454,8 +1523,29 @@ export default function Mobile() {
             {btn(
               tr("Rechercher", "Search", "بحث"),
               () => {
+                if (!plate) {
+                  if (!d.cars.length) {
+                    CI(-1);
+                    go("editCar");
+                    return;
+                  }
+                  return F(
+                    tr(
+                      "Sélectionnez un véhicule.",
+                      "Choose a vehicle.",
+                      "اختر مركبة",
+                    ),
+                  );
+                }
+                if (!editing?.arrival && start <= Date.now())
+                  return F(
+                    tr(
+                      "Choisissez une heure future.",
+                      "Choose a future arrival.",
+                      "اختر وقتاً لاحقاً",
+                    ),
+                  );
                 if (
-                  !plate ||
                   !Number.isSafeInteger(end) ||
                   end <= start ||
                   (!editing?.arrival && start <= Date.now())
@@ -1594,18 +1684,66 @@ export default function Mobile() {
                 )}
                 {txt(plate, 20, true)}
                 {txt(stamp(start) + " → " + stamp(end))}
-                {note(duration + " min   ×   " + d.rate + " MAD/h")}
-                {txt(amount + " MAD", 26, true, accent)}
-                {note(
-                  tr(
-                    "Paiement simulé, sans débit.",
-                    "Simulated payment, no charge.",
-                    "محاكاة الدفع بدون خصم.",
-                  ),
+              </>,
+            )}
+            {box(
+              <>
+                {txt(
+                  tr("Mode de paiement", "Payment method", "طريقة الدفع"),
+                  19,
+                  true,
+                )}
+                {btn(
+                  tr("Sur place", "On site", "في الموقع"),
+                  () => setMethod("onsite"),
+                  method === "onsite" ? "check" : "map-pin",
+                  method !== "onsite",
+                )}
+                {btn(
+                  tr("Carte de test", "Test card", "بطاقة تجريبية"),
+                  () => setMethod("test"),
+                  method === "test" ? "check" : "credit-card",
+                  method !== "test",
+                )}
+                {method === "test" ? (
+                  <>
+                    {note(
+                      tr(
+                        "Simulation sans débit. Choisissez une carte fictive.",
+                        "No charge. Choose a simulated card.",
+                        "اختر بطاقة وهمية",
+                      ),
+                    )}
+                    {row([
+                      chip("•••• 4242 ✓", () => setDecline(false), !decline),
+                      chip("•••• 0002 ×", () => setDecline(true), decline),
+                    ])}
+                  </>
+                ) : (
+                  note(
+                    tr(
+                      "Montant à régler au parking. Aucun débit en ligne.",
+                      "Pay at the parking facility.",
+                      "الدفع في الموقف",
+                    ),
+                  )
                 )}
               </>,
             )}
-            {btn(tr("Confirmer", "Confirm", "تأكيد"), saveBooking, "check")}
+            {btn(
+              method === "test"
+                ? tr(
+                    "Simuler le paiement",
+                    "Simulate payment",
+                    "محاكاة الدفع",
+                  ) +
+                    " · " +
+                    amount +
+                    " MAD"
+                : tr("Confirmer", "Confirm", "تأكيد"),
+              saveBooking,
+              "check",
+            )}
             {btn(modify, back, "edit", true)}
           </>
         );
@@ -1630,7 +1768,6 @@ export default function Mobile() {
             {!list.length &&
               box(
                 <>
-                  {" "}
                   <View
                     style={{
                       height: 142,
@@ -1678,9 +1815,11 @@ export default function Mobile() {
                       {badge(
                         r.status === "CONFIRMED"
                           ? tr("Confirmée", "Confirmed", "مؤكد")
-                          : r.status,
-                        "#164e40",
-                        "#ccf9e8",
+                          : r.status === "CANCELLED"
+                            ? tr("Annulée", "Cancelled", "ملغى")
+                            : r.status,
+                        r.status === "CANCELLED" ? "#892b26" : "#164e40",
+                        r.status === "CANCELLED" ? "#ffe3df" : "#ccf9e8",
                       )}
                     </>,
                     true,
@@ -1693,7 +1832,9 @@ export default function Mobile() {
                     "white",
                   )}
                   {txt(
-                    fee(r.start, r.end, d.rate) + " MAD  ·  " + sim,
+                    (r.payment
+                      ? r.payment.cents / 100
+                      : fee(r.start, r.end, d.rate)) + " MAD",
                     13,
                     true,
                     "#ddd9ff",
@@ -1706,6 +1847,7 @@ export default function Mobile() {
                     borderColor: dim,
                   }}
                 />
+                {receipt(r)}
                 {page === "ticket" && valid && (
                   <View
                     style={{
@@ -1724,6 +1866,7 @@ export default function Mobile() {
                 )}
                 <View style={{ alignItems: "center" }}>
                   {txt(r.id, 14, true, dim)}
+                  {valid && link(maps, "navigation", () => go("maps"))}
                 </View>
                 {r.arrival && !r.departure && (
                   <>
@@ -1841,7 +1984,7 @@ export default function Mobile() {
               </>,
             )}
             {box(
-              <>
+              <View key="profile-options" style={{ gap: 14 }}>
                 {langs()}
                 {link(
                   (dark ? "✓ " : "") +
@@ -1852,7 +1995,7 @@ export default function Mobile() {
                 {link((alerts ? "✓ " : "") + labels[3], "bell", () =>
                   A(!alerts),
                 )}
-              </>,
+              </View>,
             )}
             {btn(tr("Déconnexion", "Log out", "خروج"), logout, "log-out", true)}
           </>
@@ -2167,70 +2310,8 @@ export default function Mobile() {
           </>
         );
       }
-      case "maps": {
-        const dest =
-          process.env.EXPO_PUBLIC_DESTINATION ||
-          "Faculté des Sciences El Jadida Maroc";
-        return (
-          <>
-            {box(
-              <>
-                <Icon name="map-pin" size={34} color={accent} />
-                {txt(dest, 22, true)}
-                {note(distance)}
-                {btn(
-                  maps + " · Google Maps",
-                  () =>
-                    Linking.openURL(
-                      "https://www.google.com/maps/dir/?api=1&destination=" +
-                        encodeURIComponent(dest),
-                    ),
-                  "navigation",
-                )}
-                {btn(
-                  tr(
-                    "Distance à vol d’oiseau",
-                    "Straight line distance",
-                    "المسافة المباشرة",
-                  ),
-                  () =>
-                    run(async () => {
-                      if (
-                        !(await Location.requestForegroundPermissionsAsync())
-                          .granted
-                      )
-                        throw Error("GPS");
-                      const a = (await Location.getCurrentPositionAsync())
-                          .coords,
-                        b = (await Location.geocodeAsync(dest))[0];
-                      if (!b) throw Error("Google Maps");
-                      const rad = Math.PI / 180;
-                      DI(
-                        (
-                          12742 *
-                          Math.asin(
-                            Math.sqrt(
-                              Math.sin(((a.latitude - b.latitude) * rad) / 2) **
-                                2 +
-                                Math.cos(a.latitude * rad) *
-                                  Math.cos(b.latitude * rad) *
-                                  Math.sin(
-                                    ((a.longitude - b.longitude) * rad) / 2,
-                                  ) **
-                                    2,
-                            ),
-                          )
-                        ).toFixed(2) + " km",
-                      );
-                    }),
-                  "target",
-                  true,
-                )}
-              </>,
-            )}
-          </>
-        );
-      }
+      case "maps":
+        return <Directions lang={lang} dark={dark} />;
       case "agent":
         return box(
           <>
@@ -2264,7 +2345,15 @@ export default function Mobile() {
                         "  /  " +
                         (places[i] || [enter, exit][i - 4]) +
                         "   ·   " +
-                        (v == null ? "NO ECHO" : v + " cm"),
+                        (v == null
+                          ? demo
+                            ? "NO ECHO"
+                            : stale
+                              ? "Offline"
+                              : d.spots?.[i]?.reason === "echo"
+                                ? "NO ECHO"
+                                : tr("Signal absent", "No signal", "لا إشارة")
+                          : v + " cm"),
                       17,
                       true,
                     )}

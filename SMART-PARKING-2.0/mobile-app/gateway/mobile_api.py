@@ -14,6 +14,7 @@ linked = __package__ == 'app'
 if linked:
     from app.database import engine, SessionLocal
     from app.models.reservation import Reservation as R
+    from app.models.parking_session import ParkingSession
     from app.models.sensor_reading import SensorReading as Sensor
     from app.services.barrier_service import get_barrier_status, send_barrier_command
 else:
@@ -55,10 +56,20 @@ class Pass(Base):
     arrival=Column(Float)
     departure=Column(Float)
 
-Base.metadata.create_all(engine)
+class Quote(Base):
+    __tablename__='mobile_checkout'
+    ref=Column(String,primary_key=True)
+    method=Column(String,nullable=False)
+    cents=Column(Integer,nullable=False)
+    receipt=Column(String,nullable=False,unique=True)
+
+if not linked: Base.metadata.create_all(engine)
 router=APIRouter(prefix='/mobile')
 app=FastAPI()
 app.add_middleware(CORSMiddleware,allow_origins=['http://localhost:8081','http://localhost:8082'],allow_headers=['*'],allow_methods=['POST'])
+if linked:
+    from dotenv import load_dotenv
+    load_dotenv(".env")
 key=os.getenv('PARK_SECRET') or secrets.token_hex(48)
 if len(key)<32: raise RuntimeError('PARK_SECRET trop court')
 lock=threading.Lock()
@@ -72,9 +83,9 @@ def password(p,salt=None):
     return salt+':'+hashlib.scrypt(p.encode(),salt=salt.encode(),n=2**15,r=8,p=1,maxmem=67108864).hex()
 
 def matches(p,h): return hmac.compare_digest(h,password(p,h.split(':')[0]))
-def ms(dt): return int((dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()*1000)
+def ms(dt): return round((dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()*1000)
 def role(u):
-    return 'agent' if u.email in os.getenv('PARK_AGENTS','').lower().split(',') else 'driver'
+    return 'agent' if not linked and u.email in os.getenv('PARK_AGENTS','').lower().split(',') else 'driver'
 
 def authenticate(db,header):
     try:
@@ -84,28 +95,65 @@ def authenticate(db,header):
         return u
     except jwt.InvalidTokenError: raise HTTPException(401,'Session expirée')
 
-def readings(db):
-    if not linked:return demo.copy()
-    values=[]
+def measurements(db):
+    if not linked:
+        return demo.copy(), []
+    from app.models.parking_place import ParkingPlace
+    records = {p.place_code: p for p in db.query(ParkingPlace).filter(
+        ParkingPlace.place_code.in_(["P1","P2","P3","P4"]))}
+    values, spots = [], []
+    now = time.time() * 1000
     for i in range(1,7):
-        x=db.scalar(select(Sensor).where(Sensor.sensor_number==i).order_by(Sensor.measured_at.desc()).limit(1))
-        v=float(x.distance_cm or 0) if x else 0
-        values.append(v if x and 0<=time.time()-ms(x.measured_at)/1000<15 and 2<=v<=400 else None)
-    return values
+        q = select(Sensor).where(Sensor.sensor_number == i).order_by(
+            Sensor.measured_at.desc(),Sensor.id.desc()).limit(1)
+        x = db.scalar(q)
+        v = float(x.distance_cm or 0) if x else 0
+        fresh = x is not None and 0 <= now-ms(x.measured_at) < 15000
+        valid = fresh and 2 <= v <= 400
+        values.append(v if valid else None)
+        if i > 4: continue
+        info = dict(reason='live' if valid else ('echo' if fresh else 'stale' if x else 'missing'),
+                    last=None,at=None)
+        if not valid:
+            # Les valeurs de secours sont uniquement informatives.
+            previous = db.scalar(q.where(Sensor.distance_cm.between(2,400)))
+            place = records.get(f'P{i}')
+            if previous and ms(previous.measured_at)<=now:
+                info.update(last='occupied' if previous.distance_cm<15 else 'free',
+                            at=ms(previous.measured_at))
+            if place and place.status in ('free','occupied') and place.updated_at and (
+                    (info['at'] or 0)<ms(place.updated_at)<=now):
+                info.update(last=place.status,at=ms(place.updated_at))
+        spots.append(info)
+    return values,spots
+
+def readings(db):
+    return measurements(db)[0]
 
 def bookings(db,u):
     out=[]
-    for r,t in db.query(R,Pass).outerjoin(Pass,Pass.ref==R.reference).all():
+    q=db.query(R,Pass,Quote).outerjoin(Quote,Quote.ref==R.reference).outerjoin(Pass,Pass.ref==R.reference)
+    if linked:
+        q=q.add_entity(ParkingSession).outerjoin(ParkingSession,ParkingSession.reservation_id==R.id)
+    for r,t,payment,*sessions in q.all():
         own=t and t.uid==u.uid
         if not own and (r.status not in ['CONFIRMED','PENDING'] or ms(r.end_at)<time.time()*1000):continue
         data=dict(id=r.reference if own else 'busy-'+str(r.id),place=r.place_code,start=ms(r.start_at),end=ms(r.end_at),status=r.status,mine=bool(own))
         if own:data.update(plate=r.vehicle_plate,qr=t.qr,arrival=t.arrival,departure=t.departure)
+        if own and payment:
+            data['payment']=dict(method=payment.method,cents=payment.cents,receipt=payment.receipt)
+        if own and sessions and sessions[0]:
+            active=sessions[0]
+            data.update(arrival=ms(active.entry_at) if active.entry_at else None,
+                        departure=ms(active.exit_at) if active.exit_at else None)
         out.append(data)
     return out
 
 def snapshot(db,u):
+    rate=db.scalar(text('SELECT hourly_rate FROM site_settings WHERE id=1')) if linked else price
+    distances,spots=measurements(db)
     return dict(user=dict(name=u.name,email=u.email,phone=u.phone,role=role(u)),cars=u.cars,rows=bookings(db,u),
-        sensors=readings(db),rate=price,source='ESP32' if linked else 'Simulation',
+        sensors=distances,spots=spots,rate=float(rate),source=('ESP32' if any(x is not None for x in distances) else 'API') if linked else 'Simulation',
         gates=get_barrier_status() if linked else {'mode':'SIM','entry':'SIM','exit':'SIM'})
 
 def send(email,code):
@@ -152,6 +200,8 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
             return {**snapshot(db,u),'token':token}
 
         u=authenticate(db,authorization)
+        if linked and op in ('entry','exit','close','verify'):
+            raise HTTPException(403,'Contrôle physique désactivé dans cette version.')
         if op=='state':return snapshot(db,u)
         if op=='profile':
             check(len(name)>=2)
@@ -162,6 +212,9 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                 db.commit();return {'logout':True}
         elif op=='delete':
             check(matches(p,u.password),'Mot de passe incorrect')
+            if linked:
+                active=db.query(ParkingSession).join(R,R.id==ParkingSession.reservation_id).join(Pass,Pass.ref==R.reference).filter(Pass.uid==u.uid,ParkingSession.exit_at.is_(None)).first()
+                check(not active,'Session en cours',409)
             for t in db.query(Pass).filter_by(uid=u.uid):
                 r=db.query(R).filter_by(reference=t.ref).first()
                 if r:
@@ -178,7 +231,7 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
             u.cars=cars
         elif op in ['book','cancel','entry','exit','verify','close']:
             if linked and engine.dialect.name=='postgresql' and op in ['book','cancel']:
-                db.execute(text('LOCK TABLE reservations IN SHARE ROW EXCLUSIVE MODE'))
+                db.execute(text('SELECT pg_advisory_xact_lock(9202601)'))
             ref=data.get('id')
             t=db.get(Pass,ref) if ref else None
             if op=='verify' or (op in ['entry','exit'] and data.get('scan')):
@@ -194,7 +247,9 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                 if linked:command(side,'CLOSE')
                 return snapshot(db,u)
             elif ref or op!='book':check(t and t.uid==u.uid,'Accès refusé',403)
-            r=db.query(R).filter_by(reference=t.ref).first() if t else None
+            r=db.query(R).filter_by(reference=t.ref).with_for_update().first() if t else None
+            if linked and r and op in ['cancel','book']:
+                check(not db.query(ParkingSession.id).filter_by(reservation_id=r.id).first(), 'Gérée par une session de stationnement',409)
             if t:check(r and r.status=='CONFIRMED','Réservation inactive')
             now=time.time()*1000
             if op=='verify':
@@ -204,9 +259,14 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                 place,plate=data.get('place'),data.get('plate')
                 check(isinstance(s,int) and isinstance(e,int) and 0<s<e<4102444800000 and e>now)
                 check(place in ['P1','P2','P3','P4'] and any(c['plate']==plate for c in u.cars))
+                plate=' '.join(plate.upper().split())
                 if t and t.arrival:check(s==ms(r.start_at) and place==r.place_code and plate==r.vehicle_plate and e>ms(r.end_at))
                 else:check(s>now,'Choisir une date future')
                 start,end=[datetime.fromtimestamp(x/1000,timezone.utc) for x in (s,e)]
+                if linked:
+                    maximum=db.scalar(text('SELECT max_booking_hours FROM site_settings WHERE id=1'))
+                    check(not maximum or e-s<=maximum*3600000,'Durée maximale dépassée',422)
+                    check(db.scalar(text('SELECT id FROM parking_places WHERE place_code=:p FOR UPDATE'),{'p':place}), 'Place non configurée',404)
                 q=db.query(R).filter(R.status.in_(['PENDING','CONFIRMED']),R.start_at<end,R.end_at>start,((R.place_code==place)|(R.vehicle_plate==plate)))
                 if r:q=q.filter(R.id!=r.id)
                 check(not q.first(),'Conflit de réservation',409)
@@ -215,6 +275,13 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                     r=R(reference=ref,status='CONFIRMED',customer_name=u.name,customer_phone=u.phone or '------')
                     t=Pass(ref=ref,uid=u.uid,qr=secrets.token_urlsafe(24))
                     db.add_all([r,t])
+                method=data.get('method','onsite')
+                check(method in ('onsite','test'),'Mode de paiement invalide')
+                from decimal import Decimal, ROUND_HALF_UP
+                rate=db.scalar(text('SELECT hourly_rate FROM site_settings WHERE id=1')) if linked else price
+                cents=int((Decimal(str(rate))*(e-s)/36000).quantize(Decimal(1),rounding=ROUND_HALF_UP))
+                check('cents' not in data or data['cents']==cents,'Tarif modifié, vérifiez le nouveau montant',409)
+                db.merge(Quote(ref=t.ref,method=method,cents=cents,receipt='SPM-'+secrets.token_hex(6).upper()))
                 r.place_code=place;r.start_at=start;r.end_at=end;r.vehicle_plate=plate
             elif op=='cancel':
                 check(not t.arrival)
@@ -234,7 +301,7 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
         return snapshot(db,u)
 
 def command(side,action):
-    check(os.getenv('PARK_HARDWARE')=='1','Commande matérielle désactivée',403)
+    check(not linked and os.getenv('PARK_HARDWARE')=='1','Commande matérielle désactivée',403)
     try:send_barrier_command(side,action)
     except (PermissionError,ConnectionError,ValueError) as e:raise HTTPException(409,str(e))
 
@@ -253,4 +320,7 @@ def forecast(ts:int,authorization:str=Header(default='')):
     if not path:return []
     with open(path) as f:w=json.load(f)
     return [round(100*prob(w,features(p,ts))) for p in ['P1','P2','P3','P4']]
+@app.get('/health')
+def health():
+    return {'database':'connected','mqtt':'simulation'}
 app.include_router(router)

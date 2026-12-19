@@ -157,6 +157,8 @@ def create_reservation(
             detail="Reservation must start in the future."
         )
 
+    # Same transaction lock as mobile bookings, including vehicle conflicts.
+    db.execute(text('SELECT pg_advisory_xact_lock(9202601)'))
     # Serialize overlapping bookings for this space.
     if not db.query(ParkingPlace).filter_by(place_code=request.place_code).with_for_update().first():
         raise HTTPException(404, "Parking place not found.")
@@ -164,7 +166,7 @@ def create_reservation(
     conflict = (
         db.query(Reservation)
         .filter(
-            Reservation.place_code == request.place_code,
+            (Reservation.place_code == request.place_code) | (Reservation.vehicle_plate == " ".join(request.vehicle_plate.split())),
 
             Reservation.status.in_(ACTIVE_STATUSES),
 
@@ -179,7 +181,7 @@ def create_reservation(
 
         raise HTTPException(
             status_code=409,
-            detail="This parking place is already reserved "
+            detail="This parking place or vehicle is already booked "
                    "during the selected period."
         )
 

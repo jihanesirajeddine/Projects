@@ -1,6 +1,6 @@
 {
   "name": "smart-parking-mobile",
-  "description": "Smart Parking 2.0 • El Jadida",
+  "description": "Smart Parking 2.0 \u2022 El Jadida",
   "version": "2.0.0",
   "main": "expo-router/entry",
   "dependencies": {
@@ -37,12 +37,13 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "node connecter.cjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web",
+    "web": "node connecter.cjs --web",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.mjs"
+    "test": "node --experimental-strip-types --test tests/*.mjs",
+    "demo": "node connecter.cjs --demo --web"
   },
   "private": true
 }
