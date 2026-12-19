@@ -28,7 +28,10 @@ export const tokenStore = async (value?: string) => {
 };
 export async function request(op: string, data: object = {}, token = "") {
   const ctrl = new AbortController(),
-    t = setTimeout(() => ctrl.abort(), 12000);
+    t = setTimeout(
+      () => ctrl.abort(),
+      op === "settle" ? 30000 : op === "checkout" ? 16000 : 12000,
+    );
   try {
     const r = await fetch(base + "/mobile/" + op, {
       method: "POST",

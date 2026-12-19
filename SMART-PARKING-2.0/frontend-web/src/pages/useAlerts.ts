@@ -16,7 +16,7 @@ const root = "/api/v1/alerts";
 export const size = 20;
 
 export function useAlerts(visible:boolean) {
-  const [view,setView] = useState<View>("all");
+  const [view,setView] = useState<View>("active");
   const [page,setPage] = useState(1);
   const [summary,setSummary] = useState<Summary>();
   const [list,setList] = useState<Result>();

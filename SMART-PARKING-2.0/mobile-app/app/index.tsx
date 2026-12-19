@@ -12,6 +12,7 @@ import {
   ScrollView,
   TextInput,
   Share,
+  Linking,
   KeyboardAvoidingView,
   Platform,
   BackHandler,
@@ -65,18 +66,20 @@ export default function Mobile() {
   });
   const compact = useWindowDimensions().width < 365;
   const qrRef = useRef<any>(null),
-    [model, setModel] = useState<number[]>([]);
+    [model, setModel] = useState<(number | null)[]>([]);
   const [page, P] = useState("splash"),
     [history, H] = useState<string[]>([]),
     scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [d, D] = useState<Data>(sample),
-    [method, setMethod] = useState<"test" | "onsite">("onsite"),
+    [method, setMethod] = useState<"test" | "onsite" | "paypal" | "stripe">(
+      "onsite",
+    ),
     [decline, setDecline] = useState(false),
     [demo, M] = useState(true),
     [token, T] = useState(""),
     [online, O] = useState(true),
     [busy, B] = useState(false);
-  const [dark, K] = useState(false),
+  const dark = false,
     [lang, L] = useState(0),
     [alerts, A] = useState(true),
     [now, N] = useState(Date.now()),
@@ -98,7 +101,7 @@ export default function Mobile() {
   const [perm, ask] = useCameraPermissions(),
     [scan, SC] = useState(""),
     [verified, R] = useState<Ticket>(),
-    [answer, AN] = useState("");
+    [future, setFuture] = useState<(number | null)[][]>([]);
   const fade = useRef(new Animated.Value(0)).current,
     session = useRef(0),
     mounted = useRef(false);
@@ -126,7 +129,7 @@ export default function Mobile() {
     modify = tr("Modifier", "Edit", "تعديل"),
     remove = tr("Supprimer", "Delete", "حذف"),
     car = tr("Véhicules", "Vehicles", "المركبات"),
-    agent = tr("Espace agent", "Agent tools", "فضاء الموظف"),
+    agent = tr("Administration", "Administration", "الإدارة"),
     profile = tr("Mon compte", "Account", "حسابي"),
     sim = tr("Simulation", "Simulation", "محاكاة"),
     invalid = tr("Vérifiez les champs", "Check the fields", "تحقق من البيانات"),
@@ -162,7 +165,7 @@ export default function Mobile() {
     prefs: profile,
     maps,
     stats,
-    chat: "ParkAI",
+
     delete: remove,
   };
   const head = titles[page] || labels[tabs.indexOf(page)];
@@ -217,7 +220,7 @@ export default function Mobile() {
     Y("");
     R(undefined);
     SC("");
-    AN("");
+
     J("");
     E("");
     await tokenStore("");
@@ -232,7 +235,7 @@ export default function Mobile() {
     const t = setInterval(() => N(Date.now()), 1000);
     const delay = setTimeout(async () => {
       const pref = JSON.parse((await Store.getItem("prefs2")) || "{}");
-      K(!!pref.dark);
+
       L(pref.lang || 0);
       A(pref.alerts !== false);
       mounted.current = true;
@@ -286,6 +289,24 @@ export default function Mobile() {
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
   }, [token, busy]);
+  useEffect(() => {
+    if (
+      demo &&
+      !busy &&
+      page !== "splash" &&
+      d.rows.some(
+        (r) => r.mine && active(r) && !r.arrival && now >= r.start + 10 * min,
+      )
+    )
+      void local({
+        ...d,
+        rows: d.rows.map((r) =>
+          r.mine && active(r) && !r.arrival && now >= r.start + 10 * min
+            ? { ...r, status: "CANCELLED" }
+            : r,
+        ),
+      });
+  }, [demo, busy, page, now, d.rows]);
   async function local(x: Data) {
     D(x);
     await Store.setItem(key, JSON.stringify(x));
@@ -348,27 +369,46 @@ export default function Mobile() {
   function signal(i: number) {
     const info = d.spots?.[i];
     if (stale) return tr("Hors ligne", "Offline", "غير متصل");
-    if (info?.last) {
-      const past = info.last === "free" ? free : occupied;
-      return tr("Dernier état", "Last seen", "آخر حالة") + " · " + past;
-    }
+    if (info?.raw && (info.raw < 2 || info.raw > 400))
+      return (
+        tr("Hors plage", "Out of range", "خارج النطاق") +
+        " · " +
+        info.raw.toFixed(1) +
+        " cm"
+      );
     return info?.reason === "echo"
       ? tr("Sans écho", "No echo", "لا صدى")
-      : tr("Signal absent", "No signal", "لا إشارة");
+      : tr("Non confirmée", "Unconfirmed", "غير مؤكدة");
   }
+  const urgent = own.filter(
+    (r) =>
+      active(r) &&
+      !r.departure &&
+      r.end > now &&
+      (r.arrival ? r.end - now <= 10 * min : r.start - now <= 15 * min),
+  );
   const start = parse(date, time),
     end = start + Number(duration) * min,
     amount = fee(start, end, d.rate);
   useEffect(() => {
     let valid = true;
     setModel([]);
+    setFuture([]);
     if (!demo && token && page === "results" && Number.isSafeInteger(start)) {
-      fetch(base + "/mobile/forecast/" + start, {
+      fetch(base + "/mobile/forecast/" + start + "?window=true", {
         headers: { Authorization: "Bearer " + token },
       })
         .then((r) => (r.ok ? r.json() : []))
         .then((v) => {
-          if (valid && Array.isArray(v) && v.length === 4) setModel(v);
+          if (
+            valid &&
+            Array.isArray(v) &&
+            v.length === 7 &&
+            v.every((row) => Array.isArray(row) && row.length === 4)
+          ) {
+            setFuture(v);
+            setModel(v[0]);
+          }
         })
         .catch(() => {});
     }
@@ -389,8 +429,8 @@ export default function Mobile() {
         i,
         score: demo
           ? forecast(i, s)
-          : page === "results" && s === start
-            ? (model[i] ?? null)
+          : page === "results"
+            ? (future[(s - start) / (30 * min)]?.[i] ?? null)
             : null,
       }))
       .filter((x) => !conflict(d.rows, x.p, s, e, ref, vehicle))
@@ -422,6 +462,7 @@ export default function Mobile() {
         !Number.isSafeInteger(end) ||
         (!editing?.arrival && start <= Date.now()) ||
         end <= start ||
+        end - start > (d.maxHours ?? 24) * hour ||
         !plate ||
         conflict(d.rows, sel, start, end, edit, plate)
       )
@@ -680,7 +721,7 @@ export default function Mobile() {
     row(
       <>
         <Mark />
-        {txt("Smart Parking", 18, true)}
+        {txt("Smart Parking 2.8", 17, true)}
       </>,
     );
   const badge = (s: string, c = accent, b = soft) => (
@@ -974,27 +1015,89 @@ export default function Mobile() {
       )}
     </View>
   );
+  function hosted(r: Ticket) {
+    const pay = r.payment;
+    if (!pay || !["stripe", "paypal"].includes(pay.method)) return null;
+    const key = "checkout:" + pay.receipt,
+      brand = pay.method === "paypal" ? "PayPal" : "Stripe";
+    return (
+      <View style={{ gap: 8 }}>
+        {btn(
+          tr("Ouvrir", "Open", "فتح") + " " + brand + " · TEST",
+          () =>
+            run(async () => {
+              const result = await api("checkout", { id: r.id });
+              if (
+                !/^https:\/\/(checkout\.stripe\.com|www\.sandbox\.paypal\.com)\//.test(
+                  result.url,
+                )
+              )
+                throw Error(invalid);
+              await Store.setItem(key, result.session);
+              await Linking.openURL(result.url);
+            }),
+          "external-link",
+        )}
+        {note(
+          tr(
+            "Après le test, revenez ici pour vérifier le paiement.",
+            "Return here after checkout to verify.",
+            "ارجع للتحقق بعد الدفع",
+          ),
+        )}
+        {btn(
+          tr("Vérifier le paiement", "Verify payment", "تحقق من الدفع"),
+          () =>
+            run(async () => {
+              const session = await Store.getItem(key);
+              if (!session)
+                throw Error(
+                  tr(
+                    "Ouvrez le paiement d’abord",
+                    "Start checkout first",
+                    "ابدأ الدفع أولاً",
+                  ),
+                );
+              await api("settle", { id: r.id, session });
+              await Store.removeItem(key);
+            }),
+          "shield",
+          true,
+        )}
+      </View>
+    );
+  }
   function receipt(r: Ticket) {
     const pay = r.payment;
     if (!pay) return null;
     const state =
       r.status === "CANCELLED"
         ? tr("Règlement annulé", "Voided", "ملغى")
-        : pay.method === "test"
-          ? tr(
-              "Paiement simulé • aucun débit",
-              "Test payment • no charge",
-              "دفع تجريبي",
-            )
-          : tr(
-              "Sur place • encaissement non vérifié",
-              "On site • collection unverified",
-              "في الموقع • غير مؤكد",
-            );
+        : ["stripe", "stripe_ok", "paypal", "paypal_ok"].includes(pay.method)
+          ? (pay.method.startsWith("stripe") ? "Stripe" : "PayPal") +
+            " · " +
+            (pay.method.endsWith("_ok")
+              ? tr(
+                  "Test validé · aucun débit",
+                  "Test verified · no charge",
+                  "تم الاختبار",
+                )
+              : tr("Test en attente", "Test pending", "قيد الانتظار"))
+          : pay.method === "test"
+            ? tr(
+                "Paiement simulé • aucun débit",
+                "Test payment • no charge",
+                "دفع تجريبي",
+              )
+            : tr(
+                "Sur place • encaissement non vérifié",
+                "On site • collection unverified",
+                "في الموقع • غير مؤكد",
+              );
     return (
       <View style={{ gap: 5, paddingVertical: 8 }}>
         {txt(state, 14, true, accent)}
-        {note((pay.cents / 100).toFixed(2) + " MAD  ·  " + pay.receipt)}
+        {note(pay.receipt)}
       </View>
     );
   }
@@ -1046,7 +1149,7 @@ export default function Mobile() {
   }
   const result = (p: string) => {
     S(p);
-    setMethod(editing?.payment?.method || "onsite");
+    setMethod(editing?.payment?.method === "test" ? "test" : "onsite");
     setDecline(false);
     go("confirm");
   };
@@ -1276,8 +1379,8 @@ export default function Mobile() {
                 )}
               </View>
               <Pressable
-                accessibilityLabel="ParkAI"
-                onPress={() => go("chat")}
+                accessibilityLabel={ai}
+                onPress={() => book()}
                 style={{
                   backgroundColor: soft,
                   paddingVertical: 9,
@@ -1374,6 +1477,73 @@ export default function Mobile() {
                 {link(ai, "zap", () => book())}
               </>,
             )}
+            {box(
+              <>
+                {txt(
+                  tr(
+                    "Informations pratiques",
+                    "Visitor information",
+                    "معلومات الموقف",
+                  ),
+                  19,
+                  true,
+                )}
+                {txt("Faculté des Sciences · El Jadida", 16, true, accent)}
+                {note(
+                  d.contact?.address || "Boulevard Driss Chraïbi · El Jadida",
+                )}
+                {note(
+                  places.length +
+                    " " +
+                    tr("places", "spaces", "أماكن") +
+                    "   ·   " +
+                    d.rate +
+                    " MAD/h",
+                )}
+                {note(
+                  d.contact?.hours ||
+                    tr(
+                      "Horaires à confirmer",
+                      "Hours to be confirmed",
+                      "ساعات غير مؤكدة",
+                    ),
+                )}
+                {d.contact?.phone
+                  ? link(d.contact.phone, "phone", () =>
+                      run(() =>
+                        Linking.openURL(
+                          "tel:" + d.contact!.phone.replace(/[^+0-9]/g, ""),
+                        ),
+                      ),
+                    )
+                  : note(
+                      tr(
+                        "Téléphone non renseigné",
+                        "Phone not provided",
+                        "الهاتف غير متوفر",
+                      ),
+                    )}
+                {d.contact?.email
+                  ? link(d.contact.email, "mail", () =>
+                      run(() =>
+                        Linking.openURL(
+                          "mailto:" +
+                            encodeURIComponent(d.contact!.email).replace(
+                              "%40",
+                              "@",
+                            ),
+                        ),
+                      ),
+                    )
+                  : note(
+                      tr(
+                        "E-mail non renseigné",
+                        "Email not provided",
+                        "البريد غير متوفر",
+                      ),
+                    )}
+              </>,
+            )}
             {btn(reserve, () => book(), "calendar")}
           </>
         );
@@ -1395,8 +1565,15 @@ export default function Mobile() {
                 )}
                 {states[i] === "unknown" &&
                   note(
-                    (d.spots?.[i]?.at ? stamp(d.spots[i].at!) + " · " : "") +
-                      (d.spots?.[i]?.reason === "echo"
+                    (d.spots?.[i]?.at && d.spots[i].last
+                      ? tr("Historique", "History", "السجل") +
+                        " · " +
+                        stamp(d.spots[i].at!) +
+                        " · " +
+                        (d.spots[i].last === "free" ? free : occupied) +
+                        "\n"
+                      : "") +
+                      (!d.spots?.[i]?.raw && d.spots?.[i]?.reason === "echo"
                         ? tr("Sans écho. ", "No echo. ", "لا صدى. ")
                         : "") +
                       tr(
@@ -1510,7 +1687,7 @@ export default function Mobile() {
                       manual,
                     )}
                     {chip(
-                      demo ? "ParkAI" : labels[1],
+                      tr("Recommandation", "Best spot", "اقتراح"),
                       () => MA(false),
                       !manual,
                     )}
@@ -1545,9 +1722,17 @@ export default function Mobile() {
                       "اختر وقتاً لاحقاً",
                     ),
                   );
+                if (end - start > (d.maxHours ?? 24) * hour)
+                  return F(
+                    tr("Durée maximale", "Maximum duration", "المدة القصوى") +
+                      " · " +
+                      (d.maxHours ?? 24) +
+                      " h",
+                  );
                 if (
                   !Number.isSafeInteger(end) ||
                   end <= start ||
+                  end - start > (d.maxHours ?? 24) * hour ||
                   (!editing?.arrival && start <= Date.now())
                 )
                   return F(invalid);
@@ -1569,6 +1754,16 @@ export default function Mobile() {
           </>
         );
       case "results": {
+        const suggestion = Array.from(
+          { length: 7 },
+          (_, i) => start + i * 30 * min,
+        )
+          .map((t) => ({
+            t,
+            pick: ranking(t, t + end - start, edit, plate)[0],
+          }))
+          .filter((x) => x.pick)
+          .sort((a, b) => (b.pick.score ?? -1) - (a.pick.score ?? -1))[0];
         let alt = Array.from(
           { length: 48 },
           (_, i) => start + (i + 1) * 30 * min,
@@ -1577,9 +1772,9 @@ export default function Mobile() {
           <>
             {txt(stamp(start) + " → " + stamp(end), 18, true)}
             {note(
-              model.length
+              model.some((v) => v != null)
                 ? tr(
-                    "Modèle expérimental · estimation à l’arrivée",
+                    "Estimation expérimentale à l’arrivée",
                     "Experimental arrival model",
                     "نموذج تجريبي",
                   )
@@ -1595,6 +1790,54 @@ export default function Mobile() {
                       "حسب الحجوزات دون نموذج تنبؤ.",
                     ),
             )}
+            {suggestion &&
+              box(
+                <>
+                  {txt(
+                    suggestion.pick.score == null
+                      ? tr(
+                          "Premier créneau possible",
+                          "Earliest opening",
+                          "أقرب موعد",
+                        )
+                      : tr(
+                          "Arrivée conseillée",
+                          "Suggested arrival",
+                          "وقت الوصول المقترح",
+                        ),
+                    17,
+                    true,
+                    accent,
+                  )}
+                  {txt(
+                    stamp(suggestion.t) +
+                      " · " +
+                      suggestion.pick.p +
+                      (suggestion.pick.score == null
+                        ? ""
+                        : " · " + suggestion.pick.score + " %"),
+                    18,
+                    true,
+                  )}
+                  {note(
+                    tr(
+                      "Comparaison sur 3 h par pas de 30 min",
+                      "3 hours in 30 min steps",
+                      "مقارنة على مدى 3 ساعات",
+                    ),
+                  )}
+                  {suggestion.t !== start &&
+                    btn(
+                      tr("Choisir cet horaire", "Use this time", "اختر الوقت"),
+                      () => {
+                        Z(day(suggestion.t));
+                        X(clock(suggestion.t));
+                      },
+                      "clock",
+                      true,
+                    )}
+                </>,
+              )}
             {options.map(({ p, score, i }, j) => (
               <View key={p}>
                 {box(
@@ -1671,6 +1914,13 @@ export default function Mobile() {
       case "confirm":
         return (
           <>
+            {note(
+              tr(
+                "Arrivez dans les 10 minutes suivant l’heure réservée pour éviter l’annulation.",
+                "Check in within 10 minutes of your start time.",
+                "سجل الدخول خلال عشر دقائق لتفادي الإلغاء",
+              ),
+            )}
             {box(
               <>
                 {row(
@@ -1705,7 +1955,48 @@ export default function Mobile() {
                   method === "test" ? "check" : "credit-card",
                   method !== "test",
                 )}
-                {method === "test" ? (
+                {(["stripe", "paypal"] as const).map((m) =>
+                  !demo && d.providers?.[m] ? (
+                    <View key={m}>
+                      {btn(
+                        (m === "stripe"
+                          ? tr(
+                              "Carte bancaire · Stripe",
+                              "Card · Stripe",
+                              "بطاقة · Stripe",
+                            )
+                          : "PayPal") + " · Sandbox",
+                        () => setMethod(m),
+                        method === m ? "check" : "shield",
+                        method !== m,
+                      )}
+                    </View>
+                  ) : null,
+                )}
+                {(!d.providers?.stripe || !d.providers?.paypal) &&
+                  note(
+                    tr(
+                      "Stripe et PayPal nécessitent des clés de test côté serveur.",
+                      "Stripe and PayPal require server test credentials.",
+                      "يتطلب إعداد حساب تجريبي",
+                    ),
+                  )}
+                {method === "paypal" || method === "stripe" ? (
+                  note(
+                    tr(
+                      "Réservation confirmée avant le test. Ouvrez le paiement sécurisé depuis le ticket. Aucun débit réel.",
+                      "Book first, then open test checkout from your ticket. No real charge.",
+                      "أكّد الحجز ثم افتح الدفع التجريبي من التذكرة",
+                    ) +
+                      (method === "paypal"
+                        ? " · ≈ " +
+                          (amount / Number(d.providers?.paypal)).toFixed(2) +
+                          " USD (1 USD = " +
+                          d.providers?.paypal +
+                          " MAD)"
+                        : ""),
+                  )
+                ) : method === "test" ? (
                   <>
                     {note(
                       tr(
@@ -1731,16 +2022,18 @@ export default function Mobile() {
               </>,
             )}
             {btn(
-              method === "test"
-                ? tr(
-                    "Simuler le paiement",
-                    "Simulate payment",
-                    "محاكاة الدفع",
-                  ) +
+              method === "paypal" || method === "stripe"
+                ? tr("Réserver", "Book", "حجز") + " · " + amount + " MAD"
+                : method === "test"
+                  ? tr(
+                      "Simuler le paiement",
+                      "Simulate payment",
+                      "محاكاة الدفع",
+                    ) +
                     " · " +
                     amount +
                     " MAD"
-                : tr("Confirmer", "Confirm", "تأكيد"),
+                  : tr("Confirmer", "Confirm", "تأكيد"),
               saveBooking,
               "check",
             )}
@@ -1824,22 +2117,42 @@ export default function Mobile() {
                     </>,
                     true,
                   )}
+                  {txt("Faculté des Sciences · El Jadida", 15, true, "white")}
                   {txt(r.plate, 18, true, "white")}
-                  {txt(
-                    stamp(r.start) + "  →  " + stamp(r.end),
-                    14,
-                    true,
-                    "white",
-                  )}
-                  {txt(
-                    (r.payment
-                      ? r.payment.cents / 100
-                      : fee(r.start, r.end, d.rate)) + " MAD",
-                    13,
-                    true,
-                    "#ddd9ff",
-                  )}
                 </View>
+                {row(
+                  <>
+                    <View>
+                      {note(tr("Arrivée", "Arrival", "الوصول"))}
+                      {txt(stamp(r.start), 15, true)}
+                    </View>
+                    <Icon name="arrow-right" size={16} color={accent} />
+                    <View>
+                      {note(tr("Départ", "Departure", "المغادرة"))}
+                      {txt(stamp(r.end), 15, true)}
+                    </View>
+                  </>,
+                  true,
+                )}
+                {row(
+                  <>
+                    {txt(
+                      Math.round((r.end - r.start) / min) + " min",
+                      15,
+                      true,
+                    )}
+                    {txt(
+                      (r.payment
+                        ? r.payment.cents / 100
+                        : fee(r.start, r.end, d.rate)
+                      ).toFixed(2) + " MAD",
+                      21,
+                      true,
+                      accent,
+                    )}
+                  </>,
+                  true,
+                )}
                 <View
                   style={{
                     borderBottomWidth: 1,
@@ -1857,11 +2170,13 @@ export default function Mobile() {
                       borderRadius: 12,
                     }}
                   >
-                    <QRCode
-                      getRef={(v: any) => (qrRef.current = v)}
-                      value={r.qr}
-                      size={154}
-                    />
+                    <View nativeID="pass-qr">
+                      <QRCode
+                        getRef={(v: any) => (qrRef.current = v)}
+                        value={r.qr}
+                        size={164}
+                      />
+                    </View>
                   </View>
                 )}
                 <View style={{ alignItems: "center" }}>
@@ -1880,6 +2195,7 @@ export default function Mobile() {
                 )}
               </>,
             )}
+            {page === "ticket" && valid && hosted(r)}
             {page === "ticket" &&
               valid &&
               btn(
@@ -1977,21 +2293,15 @@ export default function Mobile() {
                 })}
                 {link(car, "truck", () => go("cars"))}
                 {link(stats, "bar-chart-2", () => go("stats"))}
-                {link("ParkAI", "zap", () => go("chat"))}
+
                 {link(maps, "navigation", () => go("maps"))}
-                {d.user.role === "agent" &&
+                {d.user.role === "admin" &&
                   link(agent, "shield", () => go("agent"))}
               </>,
             )}
             {box(
               <View key="profile-options" style={{ gap: 14 }}>
                 {langs()}
-                {link(
-                  (dark ? "✓ " : "") +
-                    tr("Mode sombre", "Dark mode", "الوضع الداكن"),
-                  "moon",
-                  () => K(!dark),
-                )}
                 {link((alerts ? "✓ " : "") + labels[3], "bell", () =>
                   A(!alerts),
                 )}
@@ -2215,43 +2525,68 @@ export default function Mobile() {
         return (
           <>
             {link((alerts ? "✓ " : "") + labels[3], "bell", () => A(!alerts))}
-            {alerts && own.length
-              ? own
-                  .slice()
-                  .reverse()
-                  .map((r) => (
-                    <View key={r.id}>
-                      {box(
-                        <>
-                          {txt(
-                            r.place +
-                              "   " +
-                              (r.departure
-                                ? stats
-                                : r.arrival
-                                  ? sessionTitle
-                                  : r.status),
-                            16,
+            {alerts && urgent.length
+              ? urgent.map((r) => (
+                  <View key={r.id}>
+                    {box(
+                      <>
+                        {txt(
+                          r.place +
+                            "   " +
+                            (r.departure
+                              ? stats
+                              : r.arrival
+                                ? sessionTitle
+                                : r.status),
+                          16,
+                          true,
+                        )}
+                        {note(stamp(r.start) + " → " + stamp(r.end))}
+                        {active(r) &&
+                          r.end > now &&
+                          (r.arrival
+                            ? r.end - now <= 10 * min
+                            : r.start - now <= 15 * min) &&
+                          txt(
+                            r.arrival
+                              ? tr(
+                                  "Fin dans moins de 10 min",
+                                  "Ends within 10 min",
+                                  "تنتهي خلال 10 دقائق",
+                                )
+                              : r.start < now
+                                ? tr(
+                                    "Arrivée attendue",
+                                    "Arrival due",
+                                    "موعد الوصول",
+                                  )
+                                : tr(
+                                    "Arrivée dans 15 min ou moins",
+                                    "Arrive within 15 min",
+                                    "الوصول خلال 15 دقيقة",
+                                  ),
+                            17,
                             true,
+                            accent,
                           )}
-                          {note(stamp(r.start) + " → " + stamp(r.end))}
-                          {active(r) &&
-                            r.end > now &&
-                            (r.arrival
-                              ? r.end - now <= 10 * min
-                              : r.start - now <= 15 * min) &&
-                            txt(
-                              r.arrival ? "≤ 10 min" : "≤ 15 min",
-                              17,
-                              true,
-                              accent,
-                            )}
-                          {link(ticket, "arrow-right", () => open(r))}
-                        </>,
-                      )}
-                    </View>
-                  ))
-              : note("—")}
+                        {link(ticket, "arrow-right", () => open(r))}
+                      </>,
+                    )}
+                  </View>
+                ))
+              : note(
+                  alerts
+                    ? tr(
+                        "Aucune alerte urgente. Rappels 15 min avant l’arrivée et 10 min avant la fin.",
+                        "No urgent alerts. Reminders 15 min before arrival and 10 min before expiry.",
+                        "لا تنبيهات عاجلة",
+                      )
+                    : tr(
+                        "Alertes désactivées",
+                        "Alerts off",
+                        "الإشعارات معطلة",
+                      ),
+                )}
           </>
         );
       case "stats": {
@@ -2312,18 +2647,65 @@ export default function Mobile() {
       }
       case "maps":
         return <Directions lang={lang} dark={dark} />;
-      case "agent":
-        return box(
+      case "agent": {
+        if (d.user.role !== "admin") return note("403");
+        const adminRows =
+          d.oversight ??
+          own.map((r) => ({
+            ...r,
+            method: r.payment?.method,
+            cents: r.payment?.cents,
+          }));
+        return (
           <>
-            {link(titles.scan, "camera", () => {
-              SC("");
-              R(undefined);
-              go("scan");
-            })}
-            {link(titles.sensors, "activity", () => go("sensors"))}
-            {link(titles.gates, "sliders", () => go("gates"))}
-          </>,
+            {box(
+              <>
+                {txt(tr("Supervision", "Overview", "المراقبة"), 22, true)}
+                {note(
+                  d.rate +
+                    " MAD/h  ·  " +
+                    (d.maxHours ?? 24) +
+                    " h max  ·  " +
+                    tr("Retard 10 min", "10 min late limit", "تأخير 10 دقائق"),
+                )}
+                {link(titles.sensors, "activity", () => go("sensors"))}
+                {demo &&
+                  link(titles.scan, "camera", () => {
+                    SC("");
+                    R(undefined);
+                    go("scan");
+                  })}
+                {demo && link(titles.gates, "sliders", () => go("gates"))}
+                {note("S5 · " + enter + "   /   S6 · " + exit)}
+              </>,
+            )}
+            {txt(labels[2] + " · " + adminRows.length, 19, true)}
+            {adminRows.map((r) => (
+              <View key={r.id}>
+                {box(
+                  <>
+                    {txt(r.place + " · " + r.status, 16, true, accent)}
+                    {note(stamp(r.start) + " → " + stamp(r.end))}
+                    {note(r.id)}
+                    {r.cents != null &&
+                      note(
+                        (r.cents / 100).toFixed(2) +
+                          " MAD · " +
+                          (r.method &&
+                          r.method !== "onsite" &&
+                          r.method !== "test"
+                            ? r.method + " · Sandbox"
+                            : r.method === "test"
+                              ? sim
+                              : tr("Sur place", "On site", "في الموقع")),
+                      )}
+                  </>,
+                )}
+              </View>
+            ))}
+          </>
         );
+      }
       case "sensors":
         return (
           <>
@@ -2350,7 +2732,8 @@ export default function Mobile() {
                             ? "NO ECHO"
                             : stale
                               ? "Offline"
-                              : d.spots?.[i]?.reason === "echo"
+                              : !d.spots?.[i]?.raw &&
+                                  d.spots?.[i]?.reason === "echo"
                                 ? "NO ECHO"
                                 : tr("Signal absent", "No signal", "لا إشارة")
                           : v + " cm"),
@@ -2477,70 +2860,6 @@ export default function Mobile() {
               )}
           </>
         );
-      case "chat": {
-        const reply = (s: string) =>
-          AN(
-            /tarif|prix|cost|price|سعر/.test(s)
-              ? d.rate + " MAD/h"
-              : /réserv|book|حجز|fin/.test(s)
-                ? live
-                  ? stamp(live.end)
-                  : upcoming[0]
-                    ? stamp(upcoming[0].start)
-                    : reserve
-                : /prévi|meilleur|best|forecast|توقع/.test(s)
-                  ? best
-                    ? best.p +
-                      " · " +
-                      stamp(now + hour) +
-                      (best.score ? " · " + sim + " " + best.score + "%" : "")
-                    : "—"
-                  : count + " / 4   ·   " + free,
-          );
-        return (
-          <>
-            {box(
-              <>
-                <Icon name="zap" size={34} color={cyan} />
-                {txt(
-                  tr(
-                    "Comment puis-je vous aider ?",
-                    "How can I help?",
-                    "كيف أساعدك؟",
-                  ),
-                  24,
-                  true,
-                  "white",
-                )}
-                {txt(
-                  tr(
-                    "Assistant local par mots-clés",
-                    "Local keyword assistant",
-                    "مساعد محلي بالكلمات المفتاحية",
-                  ),
-                  14,
-                  false,
-                  cyan,
-                )}
-              </>,
-              navy,
-            )}
-            {row(
-              [free, ai, labels[2], tr("Tarif", "Price", "سعر")].map((s) =>
-                chip(s, () => reply(s.toLowerCase())),
-              ),
-            )}
-            {answer && box(txt(answer, 20, true))}
-            {field("question", "ParkAI")}
-            {btn(
-              tr("Envoyer", "Send", "إرسال"),
-              () => reply((form.question || "").toLowerCase()),
-              "send",
-            )}
-            {btn(reserve, () => book(), "calendar", true)}
-          </>
-        );
-      }
     }
   }
   const nav = !!head && !auth;

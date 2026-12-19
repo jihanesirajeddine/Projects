@@ -18,7 +18,7 @@ class Site(BaseModel):
     address: str = Field(max_length=180)
     hourly_rate: Decimal = Field(gt=0,max_digits=7,decimal_places=2)
     grace_minutes: int = Field(ge=0,le=60)
-    max_booking_hours: int = Field(ge=0,le=8760)
+    max_booking_hours: int = Field(ge=1,le=24)
     payment_minutes: int = Field(ge=0,le=1440)
     sensor_seconds: int = Field(ge=5,le=300)
     version: int = Field(ge=1)

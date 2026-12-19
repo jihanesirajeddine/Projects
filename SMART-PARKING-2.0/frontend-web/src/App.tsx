@@ -1,3 +1,4 @@
+import {liveStatus} from "./services/live";
 import { lazy, Suspense } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -235,10 +236,6 @@ function Workspace(props:AccessProps) {
       return !(age >= -2000 && age <= config.site.sensor_seconds * 1000);
     });
 
-  const occupancyRate = statistics
-    ? Math.min(100, Math.max(0, statistics.occupancy_rate))
-    : 0;
-
   const parkingSpaces = Array.from(
     { length: statistics?.total_places ?? 4 },
     (_, index) => {
@@ -250,15 +247,14 @@ function Workspace(props:AccessProps) {
         id: index + 1,
         code: `P${index + 1}`,
         reading,
-        status: !reading
-          ? "unknown"
-          : reading.detected
-            ? "occupied"
-            : "free",
+        status: liveStatus(reading,lastRefresh?.getTime()),
       };
     }
   );
 
+  const liveFree=parkingSpaces.filter(x=>x.status==="free").length;
+  const liveBusy=parkingSpaces.filter(x=>x.status==="occupied").length;
+  const occupancyRate=liveBusy*25;
   const sensorLocations = [
     "Parking P1",
     "Parking P2",
@@ -510,11 +506,11 @@ function Workspace(props:AccessProps) {
                   </div>
 
                   <h3>
-                    {loading ? "--" : statistics?.free_places ?? "--"}
+                    {loading ? "--" : liveFree}
                   </h3>
 
                   <p className="stat-description">
-                    Last recorded: available
+                    Confirmed by recent readings
                   </p>
 
                 </div>
@@ -529,11 +525,11 @@ function Workspace(props:AccessProps) {
                   </div>
 
                   <h3>
-                    {loading ? "--" : statistics?.occupied_places ?? "--"}
+                    {loading ? "--" : liveBusy}
                   </h3>
 
                   <p className="stat-description">
-                    Last recorded: occupied
+                    Confirmed by recent readings
                   </p>
 
                 </div>
@@ -548,7 +544,7 @@ function Workspace(props:AccessProps) {
                   </div>
 
                   <h3>
-                    {loading ? "--" : `${occupancyRate.toFixed(1)}%`}
+                    {loading || liveFree+liveBusy!==4 ? "--" : `${occupancyRate.toFixed(1)}%`}
                   </h3>
 
                   <p className="stat-description">
@@ -571,7 +567,7 @@ function Workspace(props:AccessProps) {
 
                     <div>
                       <h3>Parking Layout</h3>
-                      <p>Last recorded occupancy</p>
+                      <p>Current readings · valid range 2–400 cm</p>
                     </div>
 
                     <button
@@ -629,7 +625,7 @@ function Workspace(props:AccessProps) {
                             ? "OCCUPIED"
                             : space.status === "free"
                               ? "AVAILABLE"
-                              : "UNKNOWN"}
+                              : Number(space.reading?.distance_cm) > 400 || (Number(space.reading?.distance_cm)>0 && Number(space.reading?.distance_cm)<2) ? "OUT OF RANGE" : "UNCONFIRMED"}
                         </div>
 
                         <div className="space-distance">

@@ -76,7 +76,11 @@ def verify(conn):
     result=call("POST","sessions/1/exit-confirmation",event_id=xid)
     assert float(result["amount_due"])==5
     state={"mqtt_connected":False,"device_online":False}
+    from app.config import settings
+    settings.MQTT_ENABLED=True
     alert_service.get_barrier_status=lambda:state
+    clock=[0]
+    alert_service.monotonic=lambda:clock[0]
     alert_service.scan()
     alert_service.scan()
     stats=call("GET","alerts/summary")
@@ -86,7 +90,15 @@ def verify(conn):
     assert viewer.get('/api/v1/alerts/summary').json()['unread']==1
     state.update(mqtt_connected=True,device_online=True)
     alert_service.scan()
-    assert call("GET","alerts/summary")["active"]==7
+    clock[0]=31
+    alert_service.scan()
+    assert call("GET","alerts/summary")["active"]==1
+    assert viewer.get("/api/v1/alerts/summary").json()["unread"]==0
+    clock[0]=61
+    alert_service.scan()
+    assert call("GET","alerts/summary")["active"]==2
+    assert call("GET","alerts/?view=active")["items"][0]["source"]=="S1, S2, S3, S4, S5, S6"
+    settings.MQTT_ENABLED=False
     pay=dict(session_id=1,receipt_id=str(uuid4()),method="CASH",amount="2",expected_balance="5")
     receipt=call("POST","payments/",**pay)
     assert call("POST","payments/",**pay)==receipt

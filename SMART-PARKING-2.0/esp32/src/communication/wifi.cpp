@@ -6,7 +6,7 @@
 // 1. CONFIGURATION WIFI
 // =====================================
 
-const char* WIFI_SSID = "Wokwi-GUEST";
+const char* WIFI_SSID = "";
 const char* WIFI_PASSWORD = "";
 
 // Intervalle entre les tentatives

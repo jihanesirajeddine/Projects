@@ -32,7 +32,9 @@ class Journey(unittest.TestCase):
     self.assertNotIn('qr',call('state')['rows'][0])
     call('cancel',403,id=r['id'])
     call('verify',403,scan=r['qr'])
-    os.environ['PARK_AGENTS']='second@example.org'
+    with m.SessionLocal.begin() as db:
+        db.add(m.MobileAdmin(uid=db.get(m.User,'second@example.org').uid))
+    self.assertEqual(call('state')['user']['role'],'admin')
     call('verify',scan=r['qr'])
     call('entry',scan=r['qr'])
     call('entry',400,scan=r['qr'])

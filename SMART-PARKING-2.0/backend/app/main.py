@@ -82,3 +82,8 @@ def health_check():
     online=is_mqtt_connected()
     return {"status":"healthy" if online else "degraded","database":"connected",
             "mqtt":"connected" if online else "disconnected"}
+
+@app.get('/checkout-return',include_in_schema=False)
+def checkout_return():
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse("Smart Parking • Environnement de test. Revenez au ticket et appuyez sur Vérifier. Aucun débit réel.")

@@ -7,7 +7,7 @@ const roles=["admin","operator","viewer"];
 const fields=[
   ["hourly_rate","Hourly rate (DH)",0.01,99999.99,0.01],
   ["grace_minutes","Free stay threshold (min)",0,60,1],
-  ["max_booking_hours","Max booking (hours, 0 = unlimited)",0,8760,1],
+  ["max_booking_hours","Max booking (hours)",1,24,1],
   ["sensor_seconds","Missing sensor alert (sec)",5,300,1],
   ["payment_minutes","Payment alert delay (min)",0,1440,1],
 ] as const;

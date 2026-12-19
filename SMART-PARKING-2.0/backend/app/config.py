@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
 
     APP_NAME: str = "SMART PARKING 2.0"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "2.8.0"
     DEBUG: bool = False
     COOKIE_SECURE: bool = False
     MQTT_TLS: bool = False

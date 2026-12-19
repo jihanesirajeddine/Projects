@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
  address VARCHAR(180) NOT NULL DEFAULT '', hourly_rate NUMERIC(7,2) NOT NULL CHECK(hourly_rate>0),
  sensor_seconds INTEGER NOT NULL DEFAULT 15 CHECK(sensor_seconds BETWEEN 5 AND 300),
  payment_minutes INTEGER NOT NULL DEFAULT 0 CHECK(payment_minutes BETWEEN 0 AND 1440),
- max_booking_hours INTEGER NOT NULL DEFAULT 0 CHECK(max_booking_hours BETWEEN 0 AND 8760),
+ max_booking_hours INTEGER NOT NULL DEFAULT 24 CHECK(max_booking_hours BETWEEN 0 AND 8760),
  grace_minutes INTEGER NOT NULL DEFAULT 0 CHECK(grace_minutes BETWEEN 0 AND 60),
  version INTEGER NOT NULL DEFAULT 1
 );

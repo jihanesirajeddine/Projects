@@ -300,7 +300,7 @@ export function Schedule({
                     {arrow(
                       true,
                       () => V(value + 1),
-                      mode === 2 && value >= 1439,
+                      value >= (mode === 2 ? 1439 : 1440),
                     )}
                   </View>
                   {mode === 2 ? (
@@ -343,7 +343,7 @@ export function Schedule({
                           choice(
                             n,
                             false,
-                            () => V(Math.max(1, value + n)),
+                            () => V(Math.min(1440, Math.max(1, value + n))),
                             (n > 0 ? "+" : "") + n + " min",
                           ),
                         )}

@@ -119,7 +119,7 @@ def get_reservations(
             | Reservation.reference.ilike(search)
         )
 
-    return (
+    rows = (
         query
         .order_by(Reservation.created_at.desc())
         .offset(offset)
@@ -127,6 +127,15 @@ def get_reservations(
         .all()
     )
 
+
+    if rows:
+        from app.mobile_api import Quote
+        choices={x.ref:x for x in db.query(Quote).filter(Quote.ref.in_([r.reference for r in rows]))}
+        for r in rows:
+            x=choices.get(r.reference)
+            if x:
+                r.mobile_choice=dict(method=x.method, cents=x.cents, receipt=x.receipt)
+    return rows
 
 # ==========================================
 # 2. CREATE RESERVATION
@@ -148,7 +157,8 @@ def create_reservation(
     now = datetime.now(timezone.utc)
 
     limit_hours=db.scalar(text("SELECT max_booking_hours FROM site_settings WHERE id=1"))
-    if limit_hours and request.end_at-request.start_at > timedelta(hours=limit_hours):
+    limit_hours=min(limit_hours or 24,24)
+    if request.end_at-request.start_at > timedelta(hours=limit_hours):
         raise HTTPException(422, f"Reservation limit: {limit_hours} hours.")
     if request.start_at <= now:
 

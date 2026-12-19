@@ -8,18 +8,37 @@ export type Ticket = {
   status: string;
   qr: string;
   mine: boolean;
-  payment?: { method: "test" | "onsite"; cents: number; receipt: string };
+  payment?: {
+    method: "test" | "onsite" | "stripe" | "paypal" | "stripe_ok" | "paypal_ok";
+    cents: number;
+    receipt: string;
+  };
   arrival?: number;
   departure?: number;
 };
 export type Data = {
   user: { name: string; email: string; phone: string; role: string };
+  oversight?:
+    | {
+        id: string;
+        place: string;
+        start: number;
+        end: number;
+        status: string;
+        method?: string;
+        cents?: number;
+      }[]
+    | null;
   rows: Ticket[];
   cars: Car[];
   rate: number;
+  providers?: { paypal?: string; stripe?: string };
+  contact?: { email: string; phone: string; hours: string; address: string };
+  maxHours?: number;
   spots?: {
     last: "free" | "occupied" | null;
     at: number | null;
+    raw?: number | null;
     reason: string;
   }[];
   sensors: (number | null)[];
@@ -61,7 +80,7 @@ export function sample(): Data {
       name: "Jihane",
       email: "demo@example.org",
       phone: "",
-      role: "agent",
+      role: "admin",
     },
     rows: [],
     cars: [

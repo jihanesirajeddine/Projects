@@ -63,8 +63,38 @@ class Quote(Base):
     cents=Column(Integer,nullable=False)
     receipt=Column(String,nullable=False,unique=True)
 
+class MobileAdmin(Base):
+    __tablename__='mobile_admins'
+    uid=Column(String,primary_key=True)
+
 if not linked: Base.metadata.create_all(engine)
-router=APIRouter(prefix='/mobile')
+from datetime import timedelta
+from contextlib import asynccontextmanager
+import logging
+def expire(db):
+    cutoff=datetime.now(timezone.utc)-timedelta(minutes=10)
+    q=db.query(R).join(Pass,Pass.ref==R.reference).filter(R.status=='CONFIRMED',Pass.arrival.is_(None),R.start_at<=cutoff,R.end_at>cutoff)
+    if linked:
+        q=q.filter(~db.query(ParkingSession.id).filter(ParkingSession.reservation_id==R.id).exists())
+    for r in q.with_for_update(of=R,skip_locked=True).all():
+        if linked and db.query(ParkingSession.id).filter_by(reservation_id=r.id).first():continue
+        r.status='CANCELLED'
+    db.commit()
+
+@asynccontextmanager
+async def lifecycle(app):
+    stop=threading.Event()
+    def monitor():
+        while not stop.is_set():
+            try:
+                with lock,SessionLocal() as db:expire(db)
+            except Exception:logging.exception('Expiration des réservations mobiles')
+            stop.wait(5)
+    worker=threading.Thread(target=monitor,daemon=True)
+    worker.start()
+    try:yield
+    finally:stop.set();worker.join(2)
+router=APIRouter(prefix='/mobile',lifespan=lifecycle)
 app=FastAPI()
 app.add_middleware(CORSMiddleware,allow_origins=['http://localhost:8081','http://localhost:8082'],allow_headers=['*'],allow_methods=['POST'])
 if linked:
@@ -84,8 +114,8 @@ def password(p,salt=None):
 
 def matches(p,h): return hmac.compare_digest(h,password(p,h.split(':')[0]))
 def ms(dt): return round((dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()*1000)
-def role(u):
-    return 'agent' if not linked and u.email in os.getenv('PARK_AGENTS','').lower().split(',') else 'driver'
+def role(db,u):
+    return 'admin' if db.get(MobileAdmin,u.uid) else 'driver'
 
 def authenticate(db,header):
     try:
@@ -152,8 +182,12 @@ def bookings(db,u):
 def snapshot(db,u):
     rate=db.scalar(text('SELECT hourly_rate FROM site_settings WHERE id=1')) if linked else price
     distances,spots=measurements(db)
-    return dict(user=dict(name=u.name,email=u.email,phone=u.phone,role=role(u)),cars=u.cars,rows=bookings(db,u),
-        sensors=distances,spots=spots,rate=float(rate),source=('ESP32' if any(x is not None for x in distances) else 'API') if linked else 'Simulation',
+    oversight=None
+    if role(db,u)=='admin':
+        oversight=[dict(id=r.reference,place=r.place_code,start=ms(r.start_at),end=ms(r.end_at),status=r.status,method=pay.method if pay else None,cents=pay.cents if pay else None) for r,pay in db.query(R,Quote).outerjoin(Quote,Quote.ref==R.reference).order_by(R.start_at.desc()).limit(50)]
+    limit=db.scalar(text("SELECT max_booking_hours FROM site_settings WHERE id=1")) if linked else 24
+    return dict(maxHours=min(24,limit or 24),oversight=oversight,user=dict(name=u.name,email=u.email,phone=u.phone,role=role(db,u)),cars=u.cars,rows=bookings(db,u),
+        sensors=distances,spots=spots,rate=float(rate),source=('Simulation' if engine.url.database=='smartparking_labo26' else 'ESP32' if any(x is not None for x in distances) else 'API') if linked else 'Simulation',
         gates=get_barrier_status() if linked else {'mode':'SIM','entry':'SIM','exit':'SIM'})
 
 def send(email,code):
@@ -192,7 +226,7 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                 return {'ok':True}
             if op=='register':
                 check(not u and len(name)>=2,'Adresse déjà utilisée ou nom invalide')
-                check(email not in os.getenv('PARK_AGENTS','').lower().split(','),'Compte réservé')
+
                 u=User(uid=secrets.token_hex(16),email=email,name=name,phone=phone,password=password(p))
                 db.add(u);db.commit()
             check(u and matches(p,u.password),'Identifiants invalides')
@@ -230,16 +264,17 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
             check(len({c['plate'].upper() for c in cars})==len(cars))
             u.cars=cars
         elif op in ['book','cancel','entry','exit','verify','close']:
+            if op in ('entry','book','verify'):expire(db)
             if linked and engine.dialect.name=='postgresql' and op in ['book','cancel']:
                 db.execute(text('SELECT pg_advisory_xact_lock(9202601)'))
             ref=data.get('id')
             t=db.get(Pass,ref) if ref else None
             if op=='verify' or (op in ['entry','exit'] and data.get('scan')):
-                check(role(u)=='agent','Accès refusé',403)
+                check(role(db,u)=='admin','Accès refusé',403)
                 t=db.query(Pass).filter_by(qr=data.get('scan')).first()
                 check(t,'Ticket inconnu')
             elif op=='close':
-                check(role(u)=='agent','Accès refusé',403)
+                check(role(db,u)=='admin','Accès refusé',403)
                 side=data.get('side')
                 check(side in ['entry','exit'])
                 v=readings(db)[4 if side=='entry' else 5]
@@ -258,6 +293,7 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
                 s,e=data.get('start'),data.get('end')
                 place,plate=data.get('place'),data.get('plate')
                 check(isinstance(s,int) and isinstance(e,int) and 0<s<e<4102444800000 and e>now)
+                check(e-s<=86400000,'Durée maximale de 24 h',422)
                 check(place in ['P1','P2','P3','P4'] and any(c['plate']==plate for c in u.cars))
                 plate=' '.join(plate.upper().split())
                 if t and t.arrival:check(s==ms(r.start_at) and place==r.place_code and plate==r.vehicle_plate and e>ms(r.end_at))
@@ -312,14 +348,34 @@ else:
     from predict import features,prob
 import json
 @router.get('/forecast/{ts}')
-def forecast(ts:int,authorization:str=Header(default='')):
+def forecast(ts:int,window:bool=False,authorization:str=Header(default='')):
     with SessionLocal() as db:
         authenticate(db,authorization)
     check(0<ts<4102444800000)
     path=os.getenv('PARK_MODEL')
-    if not path:return []
+    if not path:
+        if not linked:return []
+        from zoneinfo import ZoneInfo
+        zone=ZoneInfo('Africa/Casablanca')
+        target=datetime.fromtimestamp(ts/1000,zone)
+        with SessionLocal() as db:
+            rows=db.execute(text('''SELECT sensor_number, date_trunc('hour', measured_at AT TIME ZONE 'Africa/Casablanca') AS bucket,
+                   avg(CASE WHEN distance_cm>=15 THEN 1.0 ELSE 0 END) AS ratio
+                   FROM sensor_readings WHERE sensor_number BETWEEN 1 AND 4 AND distance_cm BETWEEN 2 AND 400
+                   AND measured_at BETWEEN now()-interval '60 days' AND now()
+                   GROUP BY 1,2''')).all()
+        result=[]
+        for offset in range(7):
+            hour=target+timedelta(minutes=30*offset)
+            scores=[]
+            for i in range(1,5):
+                sample=[float(v) for n,t,v in rows if n==i and t.hour==hour.hour and (t.weekday()<5)==(hour.weekday()<5)]
+                scores.append(round(100*sum(sample)/len(sample)) if len(sample)>=3 else None)
+            result.append(scores)
+        return result if window else result[0]
     with open(path) as f:w=json.load(f)
-    return [round(100*prob(w,features(p,ts))) for p in ['P1','P2','P3','P4']]
+    result=[[round(100*prob(w,features(p,ts+j*1800000))) for p in ['P1','P2','P3','P4']] for j in range(7)]
+    return result if window else result[0]
 @app.get('/health')
 def health():
     return {'database':'connected','mqtt':'simulation'}

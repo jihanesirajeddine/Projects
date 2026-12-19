@@ -1,3 +1,4 @@
+import { progress } from "./progress";
 import React, { useState, useEffect } from "react";
 import { View, Text, Pressable, TextInput, Image } from "react-native";
 import * as Location from "expo-location";
@@ -24,7 +25,17 @@ const project = ([lon, lat]: Point): Point => [
   (lon + 180) / 360,
   (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2,
 ];
-function MapView({ end, route }: { end: Point; route?: Route }) {
+function MapView({
+  end,
+  route,
+  position,
+  follow,
+}: {
+  position?: Point;
+  follow: boolean;
+  end: Point;
+  route?: Route;
+}) {
   const [width, W] = useState(320),
     [extra, Z] = useState(0),
     [failed, B] = useState(false);
@@ -38,6 +49,11 @@ function MapView({ end, route }: { end: Point; route?: Route }) {
     x2 = Math.max(x, x2);
     y1 = Math.min(y, y1);
     y2 = Math.max(y, y2);
+  }
+  if (follow && position) {
+    const center = project(position);
+    x1 = x2 = center[0];
+    y1 = y2 = center[1];
   }
   const zoom = Math.min(
     18,
@@ -87,7 +103,11 @@ function MapView({ end, route }: { end: Point; route?: Route }) {
       }}
     >
       {tiles}
-      <Svg style={{ position: "absolute", top: 0, left: 0 }} width={width} height={240}>
+      <Svg
+        style={{ position: "absolute", top: 0, left: 0 }}
+        width={width}
+        height={240}
+      >
         {route && (
           <>
             <Polyline
@@ -104,8 +124,8 @@ function MapView({ end, route }: { end: Point; route?: Route }) {
               strokeLinejoin="round"
             />
             <Circle
-              cx={xy[0][0]}
-              cy={xy[0][1]}
+              cx={position ? project(position)[0] * scale - left : xy[0][0]}
+              cy={position ? project(position)[1] * scale - top : xy[0][1]}
               r={7}
               stroke="white"
               strokeWidth={3}
@@ -214,12 +234,73 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
     });
     return [coords.longitude, coords.latitude];
   };
-  async function run(saveOnly = false) {
-    B(true);
+  const [tracking, track] = useState(false),
+    [position, locate] = useState<Point>();
+  const current = React.useRef(route);
+  current.current = route;
+  const [close, focus] = useState(true);
+  const [precision, accuracy] = useState<number | null>(null);
+  useEffect(() => {
+    if (!tracking) return;
+    let alive = true,
+      watch: Location.LocationSubscription | undefined,
+      last = Date.now() - 16000,
+      refreshing = false;
+    const fail = () => {
+      if (alive) {
+        track(false);
+        F(tr("GPS indisponible", "GPS unavailable", "الموقع غير متاح"));
+      }
+    };
+    Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.High,
+        distanceInterval: 3,
+        timeInterval: 1500,
+      },
+      async ({ coords }) => {
+        if (!alive) return;
+        const point: Point = [coords.longitude, coords.latitude];
+        accuracy(coords.accuracy);
+        locate(point);
+        if (coords.accuracy && coords.accuracy > 70) return;
+        const path = current.current;
+        const off =
+          path &&
+          progress(path.geometry.coordinates, point, path.legs[0].steps).gap >
+            55;
+        if ((!path || off) && Date.now() - last >= 12000 && !refreshing) {
+          last = Date.now();
+          refreshing = true;
+          try {
+            await run(false, point, () => alive);
+          } finally {
+            refreshing = false;
+          }
+        }
+      },
+      fail,
+    )
+      .then((w) => {
+        if (alive) watch = w;
+        else w.remove();
+      })
+      .catch(fail);
+    return () => {
+      alive = false;
+      watch?.remove();
+    };
+  }, [tracking, end]);
+  async function run(saveOnly = false, point?: Point, active = () => true) {
+    if (!point) {
+      B(true);
+      R(undefined);
+      locate(undefined);
+      track(false);
+    }
     F("");
-    R(undefined);
     try {
-      const start = await gps();
+      const start = point ?? (await gps());
       if (saveOnly) {
         Y(String(start[1]));
         X(String(start[0]));
@@ -239,20 +320,24 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
         const data = await res.json();
         if (!res.ok || !data.routes?.[0]?.geometry?.coordinates?.length)
           throw Error();
-        R(data.routes[0]);
+        if (active()) {
+          R(data.routes[0]);
+          if (!point) locate(start);
+        }
       } finally {
         clearTimeout(timer);
       }
     } catch {
-      F(
-        tr(
-          "Vérifiez la localisation, Internet et les coordonnées, puis réessayez.",
-          "Check location access, network and coordinates, then retry.",
-          "تحقق من الموقع والإنترنت والإحداثيات.",
-        ),
-      );
+      if (active())
+        F(
+          tr(
+            "Vérifiez la localisation, Internet et les coordonnées, puis réessayez.",
+            "Check location access, network and coordinates, then retry.",
+            "تحقق من الموقع والإنترنت والإحداثيات.",
+          ),
+        );
     } finally {
-      B(false);
+      if (!point) B(false);
     }
   }
   async function save(p: Point) {
@@ -290,6 +375,22 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
     if (m.modifier?.includes("left")) return tr("À gauche", "Left", "يسار");
     return tr("Continuez", "Continue", "واصل");
   };
+  const steps = route?.legs[0].steps || [];
+  const nav =
+    route && position
+      ? progress(route.geometry.coordinates, position, steps)
+      : null;
+  const next = steps[(nav?.index || 0) + 1] || steps.at(-1);
+  const left = (route?.distance || 0) * (1 - (nav?.fraction || 0));
+  const minutes = Math.max(
+    1,
+    Math.round(((route?.duration || 0) * (1 - (nav?.fraction || 0))) / 60),
+  );
+  const eta = new Date(Date.now() + minutes * 60000).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const arrived = nav && left < 25 && nav.gap < 35 && (precision ?? 0) < 50;
   return (
     <View style={{ gap: 12 }}>
       {txt("Faculté des Sciences · El Jadida", 20)}
@@ -306,17 +407,73 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
               ", " +
               end[0].toFixed(5),
       )}
+      {tracking && route && nav && next && (
+        <View
+          style={{
+            backgroundColor: "#322598",
+            padding: 16,
+            gap: 5,
+            borderRadius: 20,
+          }}
+        >
+          {txt(
+            (precision || 0) > 70
+              ? tr("GPS imprécis", "Low GPS accuracy", "دقة ضعيفة")
+              : nav.gap > 55
+                ? tr(
+                    "Hors trajet · recalcul…",
+                    "Off route · rerouting…",
+                    "إعادة الحساب",
+                  )
+                : arrived
+                  ? tr(
+                      "Destination à proximité",
+                      "Near destination",
+                      "قرب الوجهة",
+                    )
+                  : distance(nav.next) + "  ·  " + turn(next.maneuver),
+            21,
+            "white",
+          )}
+          {nav.gap <= 55 &&
+            !arrived &&
+            !!next.name &&
+            txt(next.name, 16, "white")}
+          {txt(
+            distance(left) +
+              "   ·   " +
+              minutes +
+              " min   ·   ≈ " +
+              eta +
+              (precision ? "   ±" + Math.round(precision) + " m" : ""),
+            14,
+            "#edeaff",
+          )}
+        </View>
+      )}
       <MapView
+        follow={tracking && close}
         key={JSON.stringify(end) + (route ? "r" : "")}
         end={end}
         route={route}
+        position={position}
       />
-      {btn(tr("Configurer l’entrée", "Set entrance", "ضبط المدخل"), () => {
-        A(!edit);
-        Y(String(end[1]));
-        X(String(end[0]));
-        F("");
-      })}
+      {tracking &&
+        btn(
+          close
+            ? tr("Vue d’ensemble", "Overview", "نظرة عامة")
+            : tr("Recentrer", "Recenter", "توسيط"),
+          () => focus(!close),
+        )}
+      {!tracking &&
+        btn(tr("Configurer l’entrée", "Set entrance", "ضبط المدخل"), () => {
+          track(false);
+          locate(undefined);
+          A(!edit);
+          Y(String(end[1]));
+          X(String(end[0]));
+          F("");
+        })}
       {edit && (
         <View
           style={{
@@ -391,19 +548,40 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
             ),
             12,
           )}
-          {btn(
-            busy
-              ? "…"
-              : tr(
-                  "Calculer depuis ma position",
-                  "Route from my location",
-                  "المسار من موقعي",
-                ),
-            () => run(),
-            true,
-          )}
+          {!tracking &&
+            btn(
+              busy
+                ? "…"
+                : tr(
+                    "Calculer depuis ma position",
+                    "Route from my location",
+                    "المسار من موقعي",
+                  ),
+              () => run(),
+              true,
+            )}
         </>
       )}
+      {route &&
+        !edit &&
+        btn(
+          tracking
+            ? tr("Arrêter le suivi", "Stop tracking", "إيقاف التتبع")
+            : tr("Démarrer le suivi GPS", "Start GPS tracking", "تشغيل التتبع"),
+          () => {
+            focus(true);
+            track(!tracking);
+          },
+          true,
+        )}
+      {tracking &&
+        txt(
+          tr(
+            "Suivi sur cet écran · recalcul en cas de déviation · sans trafic en direct",
+            "Foreground guidance · automatic rerouting · no live traffic",
+            "تتبع على هذه الشاشة فقط",
+          ),
+        )}
       {route && (
         <View
           style={{
@@ -413,15 +591,8 @@ export function Directions({ lang, dark }: { lang: number; dark: boolean }) {
             backgroundColor: card,
           }}
         >
-          {txt(
-            distance(route.distance) +
-              "   ·   " +
-              Math.max(1, Math.round(route.duration / 60)) +
-              " min",
-            22,
-            accent,
-          )}
-          {route.legs[0].steps.map((step, i) => (
+          {txt(distance(left) + "   ·   " + minutes + " min", 22, accent)}
+          {steps.slice(nav?.index || 0).map((step, i) => (
             <View key={i} style={{ gap: 3 }}>
               {txt(
                 i +

@@ -32,6 +32,7 @@ interface Reservation {
   id: number;
 
   reference: string;
+  mobile_choice?: {method:"test"|"onsite"|"stripe"|"paypal"|"stripe_ok"|"paypal_ok";cents:number;receipt:string} | null;
 
   customer_name: string;
 
@@ -137,11 +138,11 @@ function ReservationsPage() {
   // LOAD RESERVATIONS
   // =====================================
 
-  const loadReservations = async () => {
+  const loadReservations = async (silent = false) => {
 
     try {
 
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       const response = await api.get<Reservation[]>(
         "/api/v1/reservations/",
@@ -162,7 +163,7 @@ function ReservationsPage() {
 
     } finally {
 
-      setLoading(false);
+      if (!silent) setLoading(false);
 
     }
 
@@ -172,7 +173,17 @@ function ReservationsPage() {
   useEffect(() => {
 
     const timer = window.setTimeout(() => void loadReservations(), 0);
-    return () => window.clearTimeout(timer);
+    let polling = false;
+    const poll = window.setInterval(async () => {
+      if (document.hidden || polling) return;
+      polling = true;
+      try { await loadReservations(true); }
+      finally { polling = false; }
+    }, 5000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+    };
 
   }, []);
 
@@ -342,7 +353,7 @@ function ReservationsPage() {
 
           <button
             className="reservation-refresh"
-            onClick={loadReservations}
+            onClick={() => void loadReservations()}
           >
 
             <RefreshCw size={17} />
@@ -725,6 +736,10 @@ function ReservationsPage() {
                       <strong>
                         {reservation.reference}
                       </strong>
+                      {reservation.mobile_choice && <div className="mobile-choice">
+                        <span>{reservation.mobile_choice.method==="test"?"Simulation · no charge":reservation.mobile_choice.method==="onsite"?"Pay on site":(reservation.mobile_choice.method.startsWith("stripe")?"Stripe":"PayPal")+(reservation.mobile_choice.method.endsWith("_ok")?" · sandbox verified":" · sandbox pending")}</span>
+                        <div>{(reservation.mobile_choice.cents/100).toFixed(2)} MAD · {reservation.status==="CANCELLED"?"Voided":reservation.mobile_choice.receipt}</div>
+                      </div>}
 
                     </td>
 

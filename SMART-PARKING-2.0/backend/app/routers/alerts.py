@@ -19,7 +19,7 @@ def args(user):
 @router.get("/summary")
 def summary(user=Depends(require_user),db:Session=Depends(get_db)):
     counts=db.execute(text("""
-        SELECT count(*) FILTER(WHERE r.read_at IS NULL) AS unread,
+        SELECT count(*) FILTER(WHERE r.read_at IS NULL AND a.resolved_at IS NULL) AS unread,
                count(*) FILTER(WHERE resolved_at IS NULL) AS active,
                count(*) FILTER(WHERE resolved_at IS NULL AND severity='critical') AS critical,
                count(*) FILTER(WHERE resolved_at IS NOT NULL) AS resolved,
@@ -35,7 +35,7 @@ def alerts(view:Literal["all","active","critical","resolved","unread"]="all",
            user=Depends(require_user),db:Session=Depends(get_db)):
     where=SOURCE+" AND "+{"all":"true","active":"resolved_at IS NULL",
         "critical":"resolved_at IS NULL AND severity='critical'",
-        "resolved":"resolved_at IS NOT NULL","unread":"r.read_at IS NULL"}[view]
+        "resolved":"resolved_at IS NOT NULL","unread":"r.read_at IS NULL AND a.resolved_at IS NULL"}[view]
     total=db.scalar(text("SELECT count(*)"+where),args(user))
     rows=db.execute(text("""SELECT a.id,kind,severity,source,title,description,created_at,
         r.read_at,resolved_at """+where+"""
@@ -48,7 +48,7 @@ def alerts(view:Literal["all","active","critical","resolved","unread"]="all",
 def mark_all(through_id:int=Query(ge=0,le=9223372036854775807),
              user=Depends(require_user),db:Session=Depends(get_db)):
     result=db.execute(text("INSERT INTO alert_reads(user_id,alert_id) SELECT :uid,a.id"+SOURCE+
-        " AND r.read_at IS NULL AND a.id<=:last ON CONFLICT DO NOTHING"),
+        " AND r.read_at IS NULL AND a.resolved_at IS NULL AND a.id<=:last ON CONFLICT DO NOTHING"),
         dict(**args(user),last=through_id))
     db.commit()
     return {"updated":result.rowcount}

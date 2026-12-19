@@ -1,60 +1,14 @@
-# Smart Parking · Application mobile 2.4
+# Smart Parking 2.8 — voir LIRE-EN-PREMIER.txt à la racine
+Le style clair violet reste actif. La simulation comporte un profil administrateur local pour présenter les écrans. Les comptes enregistrés sur le serveur sont conducteurs par défaut. Pour promouvoir un compte dont vous avez vérifié le titulaire, ouvrez un terminal dans backend avec le même environnement Python que FastAPI. Lancez la commande suivante.
 
-Extrayez SmartParking24 dans C:\Users\HP, hors de OneDrive. Conservez votre ancien dossier SmartParkingMobile. Le ZIP contient le code Expo complet, les tests, le serveur mobile autonome et la mise à jour du module mobile de votre backend existant. Il ne remplace ni Vite ni le firmware.
+    python "$env:USERPROFILE\SmartParking28\mobile-app\integration\admin.py"
 
-## 1. Démonstration immédiate avec Python 3
+Saisissez l'adresse du compte mobile, vérifiez le nom et l'identifiant puis tapez ADMIN. Pour révoquer le rôle, relancez ce script et tapez RETIRER. Avec SQLite, exécutez-le dans gateway avec son environnement Python. Les comptes web existants et les droits mobiles restent distincts. Dans Profil > Administration, consultez les six capteurs, le tarif et les 50 réservations les plus récentes avec les modes de règlement mobile éventuels. La modification du tarif et la validation des entrées physiques restent dans le tableau web.
 
-Double-cliquez sur DEMO-PC.cmd. Laissez la fenêtre ouverte. Cliquez sur « Essayer la démo ». Les données sont simulées, sans accès à votre base. Le lancement utilise un port local temporaire, l'historique de la démo peut donc changer à chaque lancement. Le calcul d'itinéraire nécessite Internet et votre autorisation GPS. OSRM reçoit les coordonnées du trajet et Esri fournit la carte. L'arrêt Faculté des Sciences sert de repère initial. Enregistrez le portail exact via Configurer l’entrée.
+L'installation règle la limite commune de réservation du site à 24 h. Une limite plus stricte enregistrée ensuite sur le web sera aussi appliquée par le serveur. Le tarif horaire actuel du site alimente les nouveaux devis. La grâce tarifaire du web est indépendante du retard autorisé.
 
-## 2. Tester une réservation
+Serveur actif, une réservation mobile confirmée sans entrée ni session associée est annulée à partir de 10 minutes de retard, avec une vérification toutes les 5 secondes. Enregistrez le véhicule depuis le tableau de bord en associant sa réservation à la session. Un écho du capteur de barrière ne suffit pas à identifier un conducteur. Les réservations créées uniquement sur le web gardent leur fonctionnement. Une session déjà créée est conservée même si son entrée est en attente. Les paiements de test restent séparés des encaissements réels.
 
-Ajoutez un véhicule si nécessaire. Choisissez demain, 11 h 30, une heure et une place disponible. À la confirmation, choisissez le paiement sur place ou une carte fictive. 4242 accepte la simulation. 0002 déclenche un refus local sans créer de réservation. Le ticket affiche montant, référence et statut. Le PDF est accessible sur les tickets valides. La modification d'une réservation remplace le choix de paiement et la référence. Une annulation invalide le règlement simulé.
+Dans Réserver, choisissez Recommandation puis Rechercher. L'application compare sept horaires de l'heure demandée jusqu'à 3 h plus tard, par pas de 30 minutes, en respectant la durée et les réservations. Elle utilise PARK_MODEL si un modèle a été installé. Sinon, elle estime la disponibilité à l'arrivée par la moyenne des fractions horaires de mesures libres sur les 60 derniers jours, pour la même heure et le même type de journée (semaine ou week-end, heure du Maroc). Il faut au moins trois jours de mesures utilisables par place. Faute d'historique, elle propose le premier créneau compatible. Ce sont des estimations, sans garantie de disponibilité physique. La démo emploie des probabilités fictives.
 
-Utilisez uniquement des données de test. Ces paiements ne débitent aucune carte et ne sont pas comptabilisés comme recettes dans le tableau de bord. Le paiement sur place reste à vérifier en caisse. Pour un vrai encaissement il reste à choisir le prestataire, configurer le compte marchand et HTTPS, vérifier les notifications signées côté serveur, gérer remboursements et rapprochement comptable.
-
-## 3. Utiliser les vrais comptes du projet avec PostgreSQL
-
-Arrêtez les anciens serveurs Expo et FastAPI avec Ctrl+C. Utilisez le terminal PowerShell de votre backend synchronisé, avec (.venv) actif. Sauvegardez votre base avant toute mise à jour. Lancez les commandes suivantes.
-
-    Set-Location "$env:USERPROFILE\OneDrive\Desktop\Projects\SMART-PARKING-2.0\backend"
-    python "$env:USERPROFILE\SmartParking24\integration\installer.py" "$PWD"
-    python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-
-L'installateur sauvegarde app/mobile_api.py à côté du fichier, remplace uniquement ce module et crée les tables mobiles manquantes dont mobile_checkout. Il conserve .env et les anciens comptes. Les anciens tickets restent sans référence de paiement. En cas d'erreur d'installation, ne poursuivez pas. Pour revenir à l'ancienne API, arrêtez Uvicorn et restaurez la copie .bak datée.
-
-## 4. Lancer Expo avec le backend ouvert
-
-Node.js 24 LTS conseillé. Double-cliquez sur TELEPHONE.cmd pour Expo Go ou WEB-PC.cmd pour le navigateur sur le PC. Au premier lancement, npm ci télécharge les dépendances. Utilisez un seul lanceur à la fois. Pour le téléphone, connectez les deux appareils au même réseau privé de confiance. Le script affiche l'URL /health. Ouvrez-la sur le téléphone avant de scanner le nouveau QR. Si elle échoue, vérifiez l'IPv4 Wi-Fi avec ipconfig, les autorisations réseau privé pour Python et Node, et l'isolation éventuelle du réseau universitaire. Ne désactivez pas le pare-feu. Ports utilisés 8000 et 8081.
-
-Si plusieurs interfaces sont détectées, ouvrez PowerShell dans SmartParking24. Remplacez l'adresse d'exemple par celle d'aujourd'hui.
-
-    npm.cmd ci
-    node connecter.cjs --ip=10.63.183.16
-
-Si Expo Go refuse le SDK 58, utilisez une version compatible ou le navigateur. Pour la démo sur téléphone avec Expo Go, exécutez node connecter.cjs --demo après npm ci.
-
-## 5. Alternative pour créer des comptes sans PostgreSQL
-
-À utiliser à la place de l'étape 3. Le serveur autonome utilise SQLite et des capteurs simulés, sans synchronisation avec le tableau web. Depuis SmartParking24 dans PowerShell, avec Python installé, lancez
-
-    Set-Location gateway
-    python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-    .\.venv\Scripts\python.exe -m uvicorn mobile_api:app --host 0.0.0.0 --port 8000
-
-Puis suivez l'étape 4. Les sessions expirent au redémarrage sans PARK_SECRET stable. L'envoi d'e-mails de récupération dépend de la configuration SMTP.
-
-## 6. Capteurs et tests
-
-P1 à P4 sont les places, S5 et S6 concernent les barrières. Un signal absent ne valide jamais une place libre. Pour le firmware série uniquement, integration/serial_parking.py est une option à copier dans backend et à lancer après installation de pyserial et fermeture du moniteur COM7. Ne l'utilisez pas si MQTT fournit déjà les données. Le mode connecté laisse la commande des barrières au système de gestion.
-
-Tests depuis la racine après npm ci
-
-    npm.cmd test
-    npm.cmd run check
-    node tests/network.cjs
-
-Depuis gateway avec les dépendances Python installées
-
-    python test_api.py
-    python test_model.py
+Itinéraire > Configurer l'entrée permet de fixer le portail. Calculez le trajet puis touchez Démarrer le suivi GPS. Le point vert suit la position tant que cet écran reste ouvert au premier plan. Les nouvelles positions sont transmises à OSRM pour actualiser l'itinéraire au plus une fois toutes les 20 secondes en mouvement. Arrêter le suivi ou quitter l'écran coupe le suivi. Le service public et la connexion Internet peuvent limiter les calculs. Aucun guidage vocal.

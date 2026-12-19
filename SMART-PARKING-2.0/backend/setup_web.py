@@ -7,6 +7,8 @@ from app.config import settings
 from app.security import password_hash
 
 def install(db):
+    from app.mobile_api import Base as MobileBase
+    MobileBase.metadata.create_all(db)
     path=Path(__file__).resolve().parents[1]/"database/migrations/006_web.sql"
     db.exec_driver_sql(path.read_text(encoding="utf-8"))
     db.execute(text("INSERT INTO site_settings(id,hourly_rate) VALUES(1,:rate) ON CONFLICT DO NOTHING"),

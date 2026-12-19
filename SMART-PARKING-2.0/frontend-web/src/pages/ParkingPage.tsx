@@ -1,3 +1,4 @@
+import {liveStatus} from "../services/live";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -57,14 +58,15 @@ function normalizeStatus(status: string): PlaceStatus {
   return "unknown";
 }
 
-function getStatusLabel(status: PlaceStatus) {
+function getStatusLabel(status: PlaceStatus,raw?:unknown) {
+  if(status==="unknown" && (Number(raw)>400 || (Number(raw)>0&&Number(raw)<2))) return "OUT OF RANGE";
   switch (status) {
     case "free":
       return "AVAILABLE";
     case "occupied":
       return "OCCUPIED";
     default:
-      return "UNKNOWN";
+      return "NO RECENT SIGNAL";
   }
 }
 
@@ -156,7 +158,9 @@ function ParkingPage() {
               .catch(() => null),
           ]);
 
-        setParkingData(statusResponse.data);
+        const places=statusResponse.data.places.map(p=>({...p,status:liveStatus(sensorsResponse?.data.find(r=>r.sensor_number===Number(p.place_code.slice(1))))}));
+        setSelectedPlace(old=>old ? places.find(p=>p.place_code===old.place_code)??null : null);
+        setParkingData({...statusResponse.data,places,free_places:places.filter(p=>p.status==="free").length,occupied_places:places.filter(p=>p.status==="occupied").length});
 
         if (sensorsResponse) {
           setSensors(sensorsResponse.data);
@@ -171,7 +175,7 @@ function ParkingPage() {
         setLastUpdated(new Date());
 
       } catch (err) {
-        console.error("Parking loading error:", err);
+        setParkingData(null);setSensors([]);setSelectedPlace(null);console.error("Parking loading error:", err);
 
         setError(
           "Unable to load parking data. Please check the backend connection."
@@ -255,7 +259,7 @@ function ParkingPage() {
         )}`
       );
 
-      setSelectedPlace(response.data);
+      setSelectedPlace(old=>old?.place_code===place.place_code?{...response.data,status:old.status}:old);
 
     } catch (err) {
       console.error("Place details error:", err);
@@ -553,7 +557,7 @@ function ParkingPage() {
                   </div>
 
                   <div className="space-status">
-                    {getStatusLabel(status)}
+                    {getStatusLabel(status,sensor?.distance_cm)}
                   </div>
 
                   <div className="space-distance">
@@ -642,7 +646,7 @@ function ParkingPage() {
                 )}`}
               >
                 {getStatusLabel(
-                  normalizeStatus(selectedPlace.status)
+                  normalizeStatus(selectedPlace.status),selectedSensor?.distance_cm
                 )}
               </span>
 
