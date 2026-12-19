@@ -1,3 +1,8 @@
+import { City, Mark, TopCar } from "../src/Artwork";
+import { useFonts } from "expo-font";
+import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
+import { Manrope_500Medium } from "@expo-google-fonts/manrope/500Medium";
+import { useWindowDimensions } from "react-native";
 import { exportTicket, reminders } from "../src/extras";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -51,9 +56,14 @@ type I = React.ComponentProps<typeof Icon>["name"];
 const icons: I[] = ["home", "grid", "calendar", "bell", "user"];
 const key = "SPdemo2";
 const cyan = "#2ee5cc",
-  navy = "#0a203c",
-  blue = "#2461e8";
+  navy = "#15152c",
+  blue = "#5846ea";
 export default function Mobile() {
+  const [loaded] = useFonts({
+    Heavy: Manrope_800ExtraBold,
+    Body: Manrope_500Medium,
+  });
+  const compact = useWindowDimensions().width < 365;
   const qrRef = useRef<any>(null),
     [model, setModel] = useState<number[]>([]);
   const [page, P] = useState("splash"),
@@ -93,12 +103,12 @@ export default function Mobile() {
     mounted = useRef(false);
   const tr = (fr: string, en: string, ar: string) => [fr, en, ar][lang];
   const rtl = lang === 2,
-    bg = dark ? "#0b1526" : "#f3f6fb",
-    card = dark ? "#152741" : "#ffffff",
+    bg = dark ? "#0f101b" : "#f6f7fb",
+    card = dark ? "#1c1d31" : "#ffffff",
     ink = dark ? "#edf6ff" : navy,
-    dim = dark ? "#adbed4" : "#546781",
-    border = dark ? "#2c425c" : "#dae3ee",
-    accent = dark ? "#87b4ff" : blue;
+    dim = dark ? "#adbed4" : "#646781",
+    border = dark ? "#32344c" : "#e5e6f0",
+    accent = dark ? "#b7afff" : blue;
   const labels = [
     tr("Accueil", "Home", "الرئيسية"),
     tr("Parking", "Parking", "الموقف"),
@@ -486,7 +496,9 @@ export default function Mobile() {
       style={{
         fontSize: size,
         lineHeight: Math.round(size * 1.32),
-        fontWeight: bold ? "700" : "400",
+        fontFamily: loaded && !rtl ? (bold ? "Heavy" : "Body") : undefined,
+        fontWeight: loaded && !rtl ? undefined : bold ? "700" : "400",
+        letterSpacing: rtl ? 0 : size > 22 ? -0.95 : bold ? -0.28 : 0,
         color,
         textAlign: rtl ? "right" : "left",
         flexShrink: 1,
@@ -513,7 +525,8 @@ export default function Mobile() {
       style={{
         backgroundColor: color,
         padding: 18,
-        borderRadius: 22,
+        borderRadius: 24,
+        boxShadow: dark ? "none" : "0px 5px 16px #16103308",
         gap: 14,
         borderWidth: 1,
         borderColor: color === card ? border : color,
@@ -535,10 +548,10 @@ export default function Mobile() {
       onPress={f}
       style={({ pressed }) => ({
         backgroundColor: secondary ? card : red ? "#be3046" : blue,
-        borderRadius: 15,
+        borderRadius: 17,
         borderWidth: secondary ? 1 : 0,
         borderColor: border,
-        minHeight: 50,
+        minHeight: 54,
         padding: 14,
         opacity: pressed || busy ? 0.65 : 1,
         flexDirection: "row",
@@ -558,10 +571,12 @@ export default function Mobile() {
         flexDirection: rtl ? "row-reverse" : "row",
         gap: 12,
         alignItems: "center",
-        paddingVertical: 9,
+        paddingVertical: 3,
       }}
     >
-      <Icon name={ic} size={21} color={accent} />
+      <View style={{ borderRadius: 12, backgroundColor: soft, padding: 10 }}>
+        <Icon name={ic} size={18} color={accent} />
+      </View>
       <View style={{ flex: 1 }}>{txt(s, 16, true)}</View>
       <Icon
         name={rtl ? "chevron-left" : "chevron-right"}
@@ -575,15 +590,15 @@ export default function Mobile() {
       key={s}
       onPress={f}
       style={{
-        backgroundColor: on ? blue : card,
+        backgroundColor: on ? blue : bg,
         paddingVertical: 10,
-        paddingHorizontal: 13,
+        paddingHorizontal: compact ? 8 : 11,
         borderRadius: 14,
         borderWidth: 1,
         borderColor: on ? blue : border,
       }}
     >
-      {txt(s, 13, true, on ? "white" : ink)}
+      {txt(s, compact ? 12 : 13, true, on ? "white" : ink)}
     </Pressable>
   );
   const field = (
@@ -622,94 +637,291 @@ export default function Mobile() {
       ),
     );
   const note = (s: string) => txt(s, 13, false, dim);
+
+  const soft = dark ? "#2b2850" : "#eeecff";
+  const flow = rtl ? "row-reverse" : "row";
   const identity = () =>
     row(
       <>
-        <View
-          style={{
-            backgroundColor: cyan,
-            borderRadius: 13,
-            paddingHorizontal: 12,
-            paddingVertical: 5,
-          }}
-        >
-          {txt("P", 25, true, navy)}
-        </View>
-        {txt("Smart Parking  2.0", 19, true)}
+        <Mark />
+        {txt("Smart Parking", 18, true)}
       </>,
     );
+  const badge = (s: string, c = accent, b = soft) => (
+    <View
+      style={{
+        flexDirection: flow,
+        alignItems: "center",
+        gap: 6,
+        backgroundColor: b,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 20,
+      }}
+    >
+      <View
+        style={{ width: 6, height: 6, borderRadius: 6, backgroundColor: c }}
+      />
+      {txt(s, 11, true, c)}
+    </View>
+  );
+  const status = (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => (demo ? page !== "sensors" && go("sensors") : refresh())}
+    >
+      {badge(
+        stale ? "Offline" : demo ? sim : d.source,
+        stale ? "#bb3849" : accent,
+      )}
+    </Pressable>
+  );
+  const hero = () => (
+    <View
+      style={{
+        borderRadius: 27,
+        overflow: "hidden",
+        backgroundColor: "#5946eb",
+        minHeight: 198,
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: compact ? "55%" : "59%",
+          aspectRatio: 300 / 230,
+          bottom: 0,
+          right: rtl ? undefined : -3,
+          left: rtl ? -3 : undefined,
+        }}
+      >
+        <City />
+      </View>
+      <View
+        style={{
+          padding: 20,
+          gap: 3,
+          alignItems: rtl ? "flex-end" : "flex-start",
+        }}
+      >
+        {row(
+          <>
+            <Icon name="map-pin" size={15} color="white" />
+            {txt("FS · El Jadida", 14, true, "white")}
+          </>,
+        )}
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+          {txt(count, 51, true, "white")}
+          {txt("/ 4", 23, true, "#d6d1ff")}
+        </View>
+        {txt(
+          tr(
+            count === 1 ? "place libre" : "places libres",
+            count === 1 ? "free space" : "free spaces",
+            "أماكن شاغرة",
+          ),
+          15,
+          true,
+          "white",
+        )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => book()}
+          style={({ pressed }) => ({
+            backgroundColor: pressed ? "#dedcff" : "white",
+            paddingHorizontal: compact ? 10 : 16,
+            paddingVertical: 12,
+            borderRadius: 15,
+            marginTop: 13,
+            gap: compact ? 5 : 10,
+            flexDirection: flow,
+            alignItems: "center",
+          })}
+        >
+          {txt(reserve, 15, true, blue)}
+          <Icon
+            name={rtl ? "arrow-left" : "arrow-right"}
+            size={17}
+            color={blue}
+          />
+        </Pressable>
+      </View>
+    </View>
+  );
   const plan = () => (
-    <View style={{ gap: 10 }}>
+    <View
+      style={{
+        borderRadius: 24,
+        padding: 12,
+        backgroundColor: card,
+        borderWidth: 1,
+        borderColor: border,
+        gap: 9,
+      }}
+    >
       {[0, 2].map((j) => (
-        <View key={j} style={{ flexDirection: "row", gap: 12 }}>
-          {[j, j + 1].map((i) => {
-            const p = places[i],
-              b = conflict(d.rows, p, now, now + 1),
-              st = states[i],
-              col =
-                st === "busy"
-                  ? "#bd3b48"
-                  : st === "unknown"
-                    ? "#556981"
-                    : b
-                      ? "#a85d04"
-                      : "#087461";
-            return (
-              <Pressable
-                key={p}
-                onPress={() => {
-                  S(p);
-                  go("detail");
-                }}
+        <React.Fragment key={j}>
+          {j === 2 && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 6,
+              }}
+            >
+              <Icon name="arrow-right" size={17} color={dim} />
+              <View
                 style={{
                   flex: 1,
-                  gap: 6,
-                  padding: 16,
-                  borderRadius: 18,
-                  backgroundColor:
-                    st === "busy"
-                      ? "#ffe4e8"
-                      : st === "unknown"
-                        ? "#e2e8f0"
-                        : b
-                          ? "#fff0cc"
-                          : "#d6faef",
+                  borderBottomWidth: 1,
+                  borderColor: dark ? "#565970" : "#c8cadb",
+                  borderStyle: "dashed",
                 }}
-              >
-                {row(
-                  <>
-                    {txt(p, 25, true, col)}
-                    <Icon
-                      name={
-                        st === "busy"
-                          ? "truck"
-                          : st === "unknown"
-                            ? "help-circle"
-                            : b
-                              ? "clock"
-                              : "check-circle"
-                      }
-                      color={col}
-                      size={23}
-                    />
-                  </>,
-                  true,
-                )}
-                {txt(
-                  (st === "busy"
-                    ? occupied
-                    : st === "unknown"
-                      ? unknown
-                      : free) + (b ? " · " + reserved : ""),
-                  13,
-                  true,
-                  col,
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+              />
+              <Icon name="arrow-right" size={17} color={dim} />
+            </View>
+          )}
+          <View style={{ flexDirection: "row", gap: 11 }}>
+            {[j, j + 1].map((i) => {
+              const p = places[i],
+                b = conflict(d.rows, p, now, now + 1),
+                st = states[i],
+                open = st === "free" && !b;
+              const col =
+                st === "busy"
+                  ? dark
+                    ? "#ff9985"
+                    : "#ba483a"
+                  : st === "unknown"
+                    ? dim
+                    : b
+                      ? dark
+                        ? "#ffcb77"
+                        : "#975905"
+                      : dark
+                        ? "#75edc3"
+                        : "#047459";
+              return (
+                <Pressable
+                  key={p}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    S(p);
+                    go("detail");
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    opacity: pressed ? 0.6 : 1,
+                    paddingHorizontal: compact ? 8 : 12,
+                    paddingVertical: 12,
+                    gap: 6,
+                    borderRadius: 15,
+                    minHeight: 80,
+                    backgroundColor: open ? (dark ? "#123d37" : "#e2f9f1") : bg,
+                    borderColor: open ? (dark ? "#278674" : "#6ecaae") : bg,
+                    borderWidth: 1.3,
+                    borderStyle: open ? "dashed" : "solid",
+                  })}
+                >
+                  <View
+                    style={{
+                      flexDirection: flow,
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      height: 34,
+                    }}
+                  >
+                    {txt(p, 20, true)}
+                    {st === "busy" ? (
+                      <View style={{ width: "60%", height: 34 }}>
+                        <TopCar red={i === 2} />
+                      </View>
+                    ) : (
+                      <Icon
+                        name={
+                          open
+                            ? "plus-circle"
+                            : st === "unknown"
+                              ? "help-circle"
+                              : "clock"
+                        }
+                        size={20}
+                        color={col}
+                      />
+                    )}
+                  </View>
+                  {txt(
+                    (st === "busy"
+                      ? occupied
+                      : st === "unknown"
+                        ? unknown
+                        : open
+                          ? free
+                          : reserved) +
+                      (b && st !== "free" ? " · " + reserved : ""),
+                    12,
+                    true,
+                    col,
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </React.Fragment>
       ))}
+    </View>
+  );
+  const strip = (ic: I, title: string, sub: string, action: () => void) => (
+    <Pressable
+      onPress={action}
+      style={{
+        backgroundColor: soft,
+        borderRadius: 21,
+        flexDirection: flow,
+        padding: 15,
+        alignItems: "center",
+        gap: 12,
+      }}
+    >
+      <View style={{ borderRadius: 14, padding: 11, backgroundColor: blue }}>
+        <Icon name={ic} size={20} color="white" />
+      </View>
+      <View style={{ flex: 1, gap: 4 }}>
+        {txt(title, 15, true)}
+        {note(sub)}
+      </View>
+      <Icon
+        name={rtl ? "chevron-left" : "chevron-right"}
+        color={accent}
+        size={18}
+      />
+    </Pressable>
+  );
+  const steps = () => (
+    <View style={{ gap: 10 }}>
+      {row(
+        [reserve, ai, tr("Confirmation", "Review", "تأكيد")].map((s, i) => (
+          <View key={i} style={{ flex: 1, gap: 6 }}>
+            <View
+              style={{
+                backgroundColor:
+                  i <= ["book", "results", "confirm"].indexOf(page)
+                    ? blue
+                    : border,
+                height: 4,
+                borderRadius: 5,
+              }}
+            />
+            {txt(
+              s,
+              compact ? 10 : 11,
+              true,
+              i === ["book", "results", "confirm"].indexOf(page) ? accent : dim,
+            )}
+          </View>
+        )),
+      )}
     </View>
   );
   const bookingCard = (r: Ticket) => (
@@ -718,12 +930,12 @@ export default function Mobile() {
         <>
           {row(
             <>
-              {txt(r.place, 23, true)}
+              {badge(r.place)}
               {txt(
                 r.departure
                   ? "✓"
                   : r.status === "CANCELLED"
-                    ? cancel + " ✕"
+                    ? tr("Annulée", "Cancelled", "ملغى")
                     : r.arrival
                       ? sessionTitle
                       : r.end < now
@@ -771,45 +983,76 @@ export default function Mobile() {
             {logo}
           </Animated.View>
         );
+
       case "intro":
         return (
           <>
-            {logo}
-            {langs()}
-            {box(
+            {row(
               <>
-                <View style={{ paddingVertical: 50, alignItems: "center" }}>
-                  <Icon
-                    name={(["map", "calendar", "zap"] as I[])[slide]}
-                    size={95}
-                    color={cyan}
-                  />
-                </View>
-                {txt(
-                  [
-                    tr(
-                      "Une place en un regard.",
-                      "Find your spot.",
-                      "ابحث عن موقفك",
-                    ),
-                    tr(
-                      "Votre créneau, à l’avance.",
-                      "Reserve ahead.",
-                      "احجز مسبقاً",
-                    ),
-                    tr(
-                      "Anticipez votre arrivée.",
-                      "Plan your arrival.",
-                      "خطط لوصولك",
-                    ),
-                  ][slide],
-                  31,
-                  true,
-                  "white",
-                )}
-                {txt(["● ○ ○", "○ ● ○", "○ ○ ●"][slide], 18, true, cyan)}
+                {identity()}
+                {chip(login, () => root("login"))}
               </>,
-              navy,
+              true,
+            )}
+            <View
+              style={{
+                backgroundColor: blue,
+                borderRadius: 30,
+                overflow: "hidden",
+                height: compact ? 220 : 268,
+              }}
+            >
+              <View style={{ height: "100%", width: "100%" }}>
+                <City />
+              </View>
+            </View>
+            <View style={{ flexDirection: flow, gap: 5 }}>
+              {[0, 1, 2].map((i) => (
+                <View
+                  key={i}
+                  style={{
+                    height: 6,
+                    borderRadius: 6,
+                    width: i === slide ? 28 : 7,
+                    backgroundColor: i === slide ? blue : "#cac9e4",
+                  }}
+                />
+              ))}
+            </View>
+            {txt(
+              [
+                tr("Trouvez votre place.", "Find your spot.", "ابحث عن موقفك"),
+                tr("Réservez à l’avance.", "Book ahead.", "احجز مسبقاً"),
+                tr(
+                  "Préparez votre arrivée.",
+                  "Plan your arrival.",
+                  "خطط لوصولك",
+                ),
+              ][slide],
+              compact ? 27 : 31,
+              true,
+            )}
+            {txt(
+              [
+                tr(
+                  "Consultez les places libres sur le campus d’El Jadida en un coup d’œil.",
+                  "Check open spaces on the El Jadida campus at a glance.",
+                  "تعرف على الأماكن المتاحة في الحرم الجامعي بالجديدة.",
+                ),
+                tr(
+                  "Choisissez un créneau et gardez votre ticket QR sur votre téléphone.",
+                  "Pick a time and keep the QR ticket on your phone.",
+                  "اختر وقتاً واحتفظ بالتذكرة على هاتفك.",
+                ),
+                tr(
+                  "Comparez les disponibilités et retrouvez vos réservations.",
+                  "Compare availability and review your bookings.",
+                  "قارن الخيارات واطلع على حجوزاتك.",
+                ),
+              ][slide],
+              16,
+              false,
+              dim,
             )}
             {btn(
               slide === 2 ? login : tr("Suivant", "Next", "التالي"),
@@ -822,7 +1065,7 @@ export default function Mobile() {
               "play-circle",
               true,
             )}
-            {link(login, "log-in", () => root("login"))}
+            {langs()}
           </>
         );
       case "login":
@@ -941,126 +1184,95 @@ export default function Mobile() {
               )}
           </>
         );
+
       case "home":
         return (
           <>
-            {row(
-              <>
-                <View>
-                  {note("EL JADIDA    /    FS")}
-                  {txt(
-                    tr("Bonjour", "Hello", "مرحبا") +
-                      " " +
-                      d.user.name.split(" ")[0],
-                    27,
-                    true,
-                  )}
-                </View>
-                {chip("ParkAI ✦", () => go("chat"))}
-              </>,
-              true,
-            )}
-            {box(
-              <>
-                {row(
-                  <>
-                    {txt("SMART PARKING  2.0", 13, true, cyan)}
-                    <Icon name="navigation" color={cyan} size={20} />
-                  </>,
-                  true,
-                )}
-                {row(
-                  <>
-                    {txt(String(count), 55, true, "white")}
-                    {txt(
-                      "/ 4   " +
-                        tr("places libres", "free spaces", "أماكن شاغرة"),
-                      17,
-                      true,
-                      "#d2e2fc",
-                    )}
-                  </>,
-                )}
-                <View style={{ flexDirection: "row", gap: 7 }}>
-                  {states.map((s, i) => (
-                    <View
-                      key={i}
-                      style={{
-                        flex: 1,
-                        borderRadius: 5,
-                        height: 7,
-                        backgroundColor:
-                          s === "free"
-                            ? cyan
-                            : s === "busy"
-                              ? "#fb7a87"
-                              : "#75869c",
-                      }}
-                    />
-                  ))}
-                </View>
+            <View style={{ flexDirection: flow, alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1 }}>
                 {txt(
-                  states.includes("unknown")
-                    ? unknown +
-                        " · " +
-                        states.filter((x) => x === "unknown").length
-                    : tr("Occupation", "Occupancy", "الإشغال") +
-                        "  " +
-                        (4 - count) * 25 +
-                        " %",
-                  14,
+                  tr("Bonjour", "Hello", "مرحبا") +
+                    " " +
+                    d.user.name.split(" ")[0],
+                  compact ? 23 : 27,
                   true,
-                  "#d2e2fc",
                 )}
-                {btn(reserve, () => book(), "plus")}
-              </>,
-              navy,
-            )}
+              </View>
+              <Pressable
+                accessibilityLabel="ParkAI"
+                onPress={() => go("chat")}
+                style={{
+                  backgroundColor: soft,
+                  paddingVertical: 9,
+                  paddingHorizontal: 13,
+                  borderRadius: 15,
+                  flexDirection: flow,
+                  gap: 6,
+                  alignItems: "center",
+                }}
+              >
+                <Icon name="zap" color={accent} size={16} />
+                {txt("ParkAI", 14, true, accent)}
+              </Pressable>
+            </View>
+            {hero()}
             {live && btn(sessionTitle, () => open(live, "session"), "clock")}
             {row(
               <>
-                {txt(labels[1], 20, true)}
-                {chip(maps, () => go("maps"))}
+                {txt(
+                  tr("Plan du parking", "Parking map", "خريطة الموقف"),
+                  19,
+                  true,
+                )}
+                <Pressable
+                  onPress={() => go("maps")}
+                  style={{
+                    flexDirection: flow,
+                    gap: 6,
+                    alignItems: "center",
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Icon name="navigation" color={accent} size={15} />
+                  {txt(maps, 13, true, accent)}
+                </Pressable>
               </>,
               true,
             )}
             {plan()}
-            {box(
-              <>
-                {link(
-                  ai +
-                    "  ·  " +
-                    (best
-                      ? best.p + (best.score ? "   " + best.score + " %" : "")
-                      : "—"),
-                  "zap",
-                  () => {
-                    book();
-                    Z(day(now + hour));
-                    X(clock(now + hour));
-                    V("60");
-                  },
-                )}
-                {note(
-                  stamp(now + hour) +
-                    " · " +
-                    (demo
-                      ? sim
-                      : tr(
-                          "Calendrier uniquement",
-                          "Calendar only",
-                          "التقويم فقط",
-                        )),
-                )}
-              </>,
+            {strip(
+              "trending-up",
+              ai +
+                (best
+                  ? "   ·   " +
+                    best.p +
+                    (best.score ? "   " + best.score + " %" : "")
+                  : ""),
+              stamp(now + hour) +
+                "   ·   " +
+                (demo ? sim : tr("Calendrier", "Calendar", "التقويم")),
+              () => {
+                book();
+                Z(day(now + hour));
+                X(clock(now + hour));
+                V("60");
+              },
             )}
             {upcoming[0] && bookingCard(upcoming[0])}
+            {note(
+              states.includes("unknown")
+                ? unknown + " · " + states.filter((x) => x === "unknown").length
+                : tr("Occupation", "Occupancy", "الإشغال") +
+                    " · " +
+                    (4 - count) * 25 +
+                    " %",
+            )}
           </>
         );
       case "parking":
         return (
           <>
-            {txt("FS   /   El Jadida", 23, true)}
+            {txt("FS · El Jadida", 23, true)}
             {note(
               tr(
                 "Touchez une place pour voir son calendrier.",
@@ -1143,7 +1355,12 @@ export default function Mobile() {
           <>
             {box(
               <>
-                {txt("FS  ·  El Jadida", 20, true)}
+                {row(
+                  <>
+                    <Icon name="map-pin" size={20} color={accent} />
+                    {txt("FS · El Jadida", 19, true)}
+                  </>,
+                )}
                 {field(
                   "date",
                   tr(
@@ -1157,28 +1374,42 @@ export default function Mobile() {
                 {row(
                   [0, 1, 2].map((i) =>
                     chip(
-                      day(now + i * 24 * hour),
+                      [
+                        tr("Aujourd’hui", "Today", "اليوم"),
+                        tr("Demain", "Tomorrow", "غداً"),
+                        stamp(now + 48 * hour).slice(0, 5),
+                      ][i],
                       () => Z(day(now + i * 24 * hour)),
                       date === day(now + i * 24 * hour),
                     ),
                   ),
                 )}
-                {field(
-                  "time",
-                  tr("Arrivée · HH:MM", "Arrival · HH:MM", "الوصول HH:MM"),
-                  time,
-                  X,
-                )}
-                {field(
-                  "duration",
-                  tr("Durée (minutes)", "Duration (minutes)", "المدة بالدقائق"),
-                  duration,
-                  V,
-                )}
+                <View style={{ flexDirection: flow, gap: 9 }}>
+                  <View style={{ flex: 1 }}>
+                    {field(
+                      "time",
+                      tr("Arrivée · HH:MM", "Arrival · HH:MM", "الوصول HH:MM"),
+                      time,
+                      X,
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    {field(
+                      "duration",
+                      tr(
+                        "Durée (minutes)",
+                        "Duration (minutes)",
+                        "المدة بالدقائق",
+                      ),
+                      duration,
+                      V,
+                    )}
+                  </View>
+                </View>
                 {row(
                   [30, 60, 120, 180].map((v) =>
                     chip(
-                      v + " min",
+                      v === 30 ? "30 min" : v / 60 + " h",
                       () => V(String(v)),
                       Number(duration) === v,
                     ),
@@ -1186,16 +1417,22 @@ export default function Mobile() {
                 )}
                 {Number.isFinite(end) &&
                   note("→ " + stamp(end) + "   •   " + amount + " MAD")}
-                {txt(car, 16, true)}
+                {row(
+                  <>
+                    {txt(car, 16, true)}
+                    {chip(tr("+ Ajouter", "+ Add", "+ إضافة"), () => {
+                      CI(-1);
+                      go("editCar");
+                    })}
+                  </>,
+                  true,
+                )}
                 {row(
                   d.cars.map((c) =>
                     chip(c.plate, () => C(c.plate), plate === c.plate),
                   ),
                 )}
-                {link("+ " + car, "truck", () => {
-                  CI(-1);
-                  go("editCar");
-                })}
+
                 {row(
                   <>
                     {chip(
@@ -1346,7 +1583,15 @@ export default function Mobile() {
           <>
             {box(
               <>
-                {txt(sel, 38, true)}
+                {row(
+                  <>
+                    {txt(sel, 38, true)}
+                    <View style={{ width: 105, height: 56 }}>
+                      <TopCar />
+                    </View>
+                  </>,
+                  true,
+                )}
                 {txt(plate, 20, true)}
                 {txt(stamp(start) + " → " + stamp(end))}
                 {note(duration + " min   ×   " + d.rate + " MAD/h")}
@@ -1384,13 +1629,25 @@ export default function Mobile() {
             )}
             {!list.length &&
               box(
-                note(
-                  tr(
-                    "Aucune réservation ici.",
-                    "No bookings here.",
-                    "لا حجوزات هنا.",
-                  ),
-                ),
+                <>
+                  {" "}
+                  <View
+                    style={{
+                      height: 142,
+                      backgroundColor: blue,
+                      borderRadius: 18,
+                    }}
+                  >
+                    <City />
+                  </View>
+                  {note(
+                    tr(
+                      "Aucune réservation ici.",
+                      "No bookings here.",
+                      "لا حجوزات هنا.",
+                    ),
+                  )}
+                </>,
               )}
             {list.map(bookingCard)}
             {btn(reserve, () => book(), "plus")}
@@ -1407,16 +1664,48 @@ export default function Mobile() {
           <>
             {box(
               <>
-                {row(
-                  <>
-                    {txt(r.place, 30, true)}
-                    {note(r.status)}
-                  </>,
-                  true,
-                )}
-                {txt(r.plate, 18, true)}
-                {note(stamp(r.start) + " → " + stamp(r.end))}
-                {txt(fee(r.start, r.end, d.rate) + " MAD • " + sim, 14, true)}
+                <View
+                  style={{
+                    backgroundColor: blue,
+                    padding: 18,
+                    borderRadius: 19,
+                    gap: 8,
+                  }}
+                >
+                  {row(
+                    <>
+                      {txt(r.place, 34, true, "white")}
+                      {badge(
+                        r.status === "CONFIRMED"
+                          ? tr("Confirmée", "Confirmed", "مؤكد")
+                          : r.status,
+                        "#164e40",
+                        "#ccf9e8",
+                      )}
+                    </>,
+                    true,
+                  )}
+                  {txt(r.plate, 18, true, "white")}
+                  {txt(
+                    stamp(r.start) + "  →  " + stamp(r.end),
+                    14,
+                    true,
+                    "white",
+                  )}
+                  {txt(
+                    fee(r.start, r.end, d.rate) + " MAD  ·  " + sim,
+                    13,
+                    true,
+                    "#ddd9ff",
+                  )}
+                </View>
+                <View
+                  style={{
+                    borderBottomWidth: 1,
+                    borderStyle: "dashed",
+                    borderColor: dim,
+                  }}
+                />
                 {page === "ticket" && valid && (
                   <View
                     style={{
@@ -1429,11 +1718,13 @@ export default function Mobile() {
                     <QRCode
                       getRef={(v: any) => (qrRef.current = v)}
                       value={r.qr}
-                      size={175}
+                      size={154}
                     />
                   </View>
                 )}
-                {note(r.id)}
+                <View style={{ alignItems: "center" }}>
+                  {txt(r.id, 14, true, dim)}
+                </View>
                 {r.arrival && !r.departure && (
                   <>
                     {txt(elapsed(now - r.arrival), 33, true, accent)}
@@ -2173,35 +2464,39 @@ export default function Mobile() {
       >
         {nav && (
           <View
-            style={{ paddingHorizontal: 18, paddingTop: 9, paddingBottom: 8 }}
+            style={{
+              paddingHorizontal: 18,
+              paddingVertical: 12,
+              flexDirection: flow,
+              alignItems: "center",
+              gap: 10,
+            }}
           >
-            {row(
+            {page === "home" ? (
+              identity()
+            ) : (
               <>
-                {page !== "home" && (
-                  <Pressable
-                    accessibilityLabel="Retour"
-                    hitSlop={10}
-                    onPress={back}
-                  >
-                    <Icon name="arrow-left" size={22} color={ink} />
-                  </Pressable>
-                )}
-                {txt(page === "home" ? "Smart Parking" : head, 18, true)}
-                <View style={{ flex: 1 }} />
                 <Pressable
-                  onPress={() =>
-                    demo ? page !== "sensors" && go("sensors") : refresh()
-                  }
+                  accessibilityLabel="Retour"
+                  hitSlop={6}
+                  onPress={back}
+                  style={{
+                    padding: 10,
+                    borderRadius: 14,
+                    backgroundColor: card,
+                  }}
                 >
-                  {txt(
-                    stale ? "● Offline" : demo ? "● " + sim : "● " + d.source,
-                    12,
-                    true,
-                    stale ? "#df6767" : accent,
-                  )}
+                  <Icon
+                    name={rtl ? "arrow-right" : "arrow-left"}
+                    size={19}
+                    color={ink}
+                  />
                 </Pressable>
-              </>,
+                {txt(head, 18, true)}
+              </>
             )}
+            <View style={{ flex: 1 }} />
+            {status}
           </View>
         )}
         {(!!msg || busy) && (
@@ -2214,6 +2509,7 @@ export default function Mobile() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: 18, gap: 15, paddingBottom: 44 }}
         >
+          {["book", "results", "confirm"].includes(page) && steps()}
           {content()}
         </ScrollView>
         {nav && (
@@ -2223,7 +2519,10 @@ export default function Mobile() {
               backgroundColor: card,
               borderTopWidth: 1,
               borderColor: border,
-              paddingVertical: 10,
+              paddingVertical: 8,
+              borderTopLeftRadius: 25,
+              borderTopRightRadius: 25,
+              boxShadow: "0px -4px 22px #17144008",
             }}
           >
             {tabs.map((p, i) => (
@@ -2238,12 +2537,26 @@ export default function Mobile() {
                   paddingVertical: 4,
                 }}
               >
-                <Icon
-                  name={icons[i]}
-                  size={21}
-                  color={page === p ? accent : dim}
-                />
-                {txt(labels[i], 10, page === p, page === p ? accent : dim)}
+                <View
+                  style={{
+                    paddingVertical: 5,
+                    paddingHorizontal: 14,
+                    backgroundColor: page === p ? soft : "transparent",
+                    borderRadius: 20,
+                  }}
+                >
+                  <Icon
+                    name={icons[i]}
+                    size={20}
+                    color={page === p ? accent : dim}
+                  />
+                </View>
+                {txt(
+                  labels[i],
+                  compact ? 10 : 11,
+                  true,
+                  page === p ? accent : dim,
+                )}
               </Pressable>
             ))}
           </View>

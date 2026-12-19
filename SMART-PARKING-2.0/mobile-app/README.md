@@ -2,6 +2,10 @@
 
 Application universitaire Expo SDK 58, React Native, TypeScript et Expo Router. L’archive fournit les sources, le verrou de dépendances et une extension serveur. Elle ne contient aucune clé, aucun compte actif, aucun APK signé ni base de données personnelle.
 
+## Interface 2.1
+
+Le dossier apercus contient neuf captures Web du mode démo. Les dessins vectoriels des véhicules, le logo et le décor du campus sont dans src/Artwork.tsx. Le thème et les composants communs se trouvent dans app/index.tsx. Manrope est embarquée avec sa licence dans assets. Les raccourcis du formulaire permettent de choisir une date et une durée. Le calendrier des réservations reste distinct de l’état mesuré. Le taux d’occupation figure sous le plan et les prévisions.
+
 ## 1 • Premier lancement avec Windows
 
 1. Décompressez tout le ZIP dans un chemin court, par exemple C:\Projets\SmartParking-Mobile. Ouvrez le dossier qui contient package.json dans VS Code.
