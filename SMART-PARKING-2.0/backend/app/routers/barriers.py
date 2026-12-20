@@ -8,9 +8,13 @@ from app.security import admin
 from app.services.mqtt_service import commands_enabled
 
 
-def command_access(user=Depends(admin)):
+def command_access(user=Depends(admin),db=Depends(get_db)):
     if not commands_enabled():
         raise HTTPException(403, "Controls require a private authenticated TLS broker and explicit activation.")
+    from app.simulation import config
+    if config(db,True)['mode']!='real':
+        raise HTTPException(409,'Physical commands disabled during simulation.')
+
 
 from app.models.parking_place import ParkingPlace
 from app.schemas.barrier import (

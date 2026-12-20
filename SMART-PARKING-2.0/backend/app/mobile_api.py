@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 linked = __package__ == 'app'
 if linked:
+    from app import simulation
     from app.database import engine, SessionLocal
     from app.models.reservation import Reservation as R
     from app.models.parking_session import ParkingSession
@@ -205,14 +206,15 @@ def sandbox(db,u,data,op):
 
 def snapshot(db,u):
     rate=db.scalar(text('SELECT hourly_rate FROM site_settings WHERE id=1')) if linked else price
+    sim=simulation.view(db,simulation.config(db)) if linked else {'mode':'real'}
     distances,spots=measurements(db)
     oversight=None
     if role(db,u)=='admin':
         oversight=[dict(id=r.reference,place=r.place_code,start=ms(r.start_at),end=ms(r.end_at),status=r.status,method=pay.method if pay else None,cents=pay.cents if pay else None) for r,pay in db.query(R,Quote).outerjoin(Quote,Quote.ref==R.reference).order_by(R.start_at.desc()).limit(50)]
     limit=db.scalar(text("SELECT max_booking_hours FROM site_settings WHERE id=1")) if linked else 24
     return dict(contact={k:os.getenv("PARK_"+k.upper(),"") for k in ("phone","email","hours","address")},providers=providers(),maxHours=min(24,limit or 24),oversight=oversight,user=dict(name=u.name,email=u.email,phone=u.phone,role=role(db,u)),cars=u.cars,rows=bookings(db,u),
-        sensors=distances,spots=spots,rate=float(rate),source=('Simulation' if engine.url.database=='smartparking_labo26' else 'ESP32' if any(x is not None for x in distances) else 'API') if linked else 'Simulation',
-        gates=get_barrier_status() if linked else {'mode':'SIM','entry':'SIM','exit':'SIM'})
+        simulation=sim,sensors=distances,spots=spots,rate=float(rate),source='SIM' if sim['mode']!='real' else ('Simulation' if engine.url.database=='smartparking_labo26' else 'ESP32' if any(x is not None for x in distances) else 'API') if linked else 'Simulation',
+        gates=dict(mode='SIM',**{side:'OPEN' if sim.get('lane')==side else 'CLOSED' for side in ('entry','exit')}) if sim['mode']!='real' else get_barrier_status() if linked else {'mode':'SIM','entry':'SIM','exit':'SIM'})
 
 def send(email,code):
     m=EmailMessage()
@@ -261,7 +263,8 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
             return {**snapshot(db,u),'token':token}
 
         u=authenticate(db,authorization)
-        if linked and op in ('entry','exit','close','verify'):
+        if linked and op in ('entry','exit','close','verify') and not (
+                op in ('entry','exit') and data.get('simulation') is True and simulation.config(db)['mode']!='real'):
             raise HTTPException(403,'Contrôle physique désactivé dans cette version.')
         if op=='state':return snapshot(db,u)
         if op=='profile':
@@ -353,11 +356,13 @@ def action(op:str,data:dict,authorization:str=Header(default='')):
             else:
                 entry=op=='entry'
                 check((not t.arrival and ms(r.start_at)-900000<=now<ms(r.end_at)) if entry else (t.arrival and not t.departure),'Accès hors créneau ou passage déjà enregistré')
-                values=readings(db)
-                v=values[4 if entry else 5]
-                check(v and v<20,'Aucun véhicule détecté')
-                if entry:check((values[int(r.place_code[1])-1] or 0)>=15,'Place occupée ou inconnue')
-                if linked:command(op,'OPEN')
+                if linked:
+                    check(data.get('simulation') is True,'Commande physique désactivée',403)
+                    simulation.passage(db,r,entry)
+                else:
+                    values=readings(db)
+                    check(values[4 if entry else 5] and values[4 if entry else 5]<20,'Aucun véhicule détecté')
+                    if entry:check((values[int(r.place_code[1])-1] or 0)>=15,'Place occupée ou inconnue')
                 if entry:t.arrival=now
                 else:t.departure=now;r.status='COMPLETED'
         else:raise HTTPException(404)
@@ -408,3 +413,13 @@ def forecast(ts:int,window:bool=False,authorization:str=Header(default='')):
 def health():
     return {'database':'connected','mqtt':'simulation'}
 app.include_router(router)
+
+if linked:
+    @router.get('/recommendations/{ts}')
+    def recommendations(ts:int,simulation:bool=False,authorization:str=Header(default='')):
+        from app.forecasting import series
+        with SessionLocal() as db:
+            authenticate(db,authorization)
+            check(0<ts<4102444800000)
+            source,values,_=series(db,[ts+i*1800000 for i in range(7)],simulation)
+            return dict(source=source,values=values)

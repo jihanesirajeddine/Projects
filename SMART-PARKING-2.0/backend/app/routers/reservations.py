@@ -293,6 +293,8 @@ def update_reservation_status(
             detail="Reservation not found."
         )
 
+    from app.simulation import protect_ticket
+    protect_ticket(db,reservation.reference)
     allowed = ALLOWED_TRANSITIONS.get(
         reservation.status,
         set()

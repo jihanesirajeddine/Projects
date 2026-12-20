@@ -1,4 +1,5 @@
-import {liveStatus} from "./services/live";
+import {Simulation,useParkingMode} from "./Simulation";
+import {liveStatus,measurement} from "./services/live";
 import { lazy, Suspense } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -49,6 +50,7 @@ import "./App.css";
 import Access, {type AccessProps} from "./pages/Access";
 const SettingsPage=lazy(()=>import("./pages/SettingsPage"));
 
+const Predictions = lazy(() => import("./pages/Predictions"));
 const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
 
 interface ParkingStatistics {
@@ -92,6 +94,7 @@ type PageName =
   | "Alerts"
   | "History"
   | "Statistics"
+  | "AI Predictions"
   | "Settings";
 
 const navigation = [
@@ -118,6 +121,7 @@ const navigation = [
     items: [
       { name: "Alerts", icon: <Bell size={18} /> },
       { name: "History", icon: <History size={18} /> },
+      { name: "AI Predictions", icon: <Zap size={18} /> },
       { name: "Statistics", icon: <BarChart3 size={18} /> },
     ],
   },
@@ -145,6 +149,8 @@ function App(){
 function Workspace(props:AccessProps) {
   const {user,config,logout}=props;
   const [folded,setFolded]=useState(false);
+  const modeState=useParkingMode()
+  const simulated=!!modeState.cfg?.bays
   const viewer=user.role==="viewer";
   const [activePage, setActivePage] = useState<PageName>("Dashboard");
 
@@ -265,7 +271,7 @@ function Workspace(props:AccessProps) {
   ];
 
   const navigate = (page: string) => {
-    if(viewer && ["Reservations","Sessions","Vehicles","Payments","Statistics"].includes(page))return;
+    if(viewer && ["Reservations","Sessions","Vehicles","Payments","Statistics","AI Predictions"].includes(page))return;
     setActivePage(page as PageName);
     window.scrollTo(0,0);
     setSidebarOpen(false);
@@ -303,7 +309,7 @@ function Workspace(props:AccessProps) {
 
               <p className="nav-title">{group.title}</p>
 
-              {group.items.filter(i=>!viewer || i.name!=="Statistics").map((item) => (
+              {group.items.filter(i=>!viewer || !["Statistics","AI Predictions"].includes(i.name)).map((item) => (
                 <button
                   key={item.name}
                   className={`nav-item ${
@@ -434,6 +440,7 @@ function Workspace(props:AccessProps) {
         <div className="page-content">
           <Suspense fallback={<p role="status">Loading…</p>}>
 
+          {modeState.offline?<div className="sim-label">Site mode unavailable · Check the API</div>:simulated&&<div className="sim-label">SIMULATION · Parking and gates only. Sensor readings and history remain separate.</div>}
           {activePage === "Dashboard" ? (
 
             <>
@@ -467,7 +474,7 @@ function Workspace(props:AccessProps) {
                 </div>
               )}
 
-              {(outdated || error) && (
+              {!simulated && (outdated || error) && (
                 <div className="error-banner" role="status">
                   <AlertCircle size={18} />
                   Data may be outdated. Last parking update: {statistics?.last_updated
@@ -475,7 +482,7 @@ function Workspace(props:AccessProps) {
                 </div>
               )}
 
-              <section className="stats-grid">
+              {simulated ? <Simulation state={modeState}/> : <section className="stats-grid">
 
                 <div className="stat-card">
 
@@ -491,7 +498,7 @@ function Workspace(props:AccessProps) {
                   </h3>
 
                   <p className="stat-description">
-                    Registered parking spaces
+                    Registered · {parkingSpaces.length-liveFree-liveBusy} unconfirmed
                   </p>
 
                 </div>
@@ -553,7 +560,7 @@ function Workspace(props:AccessProps) {
 
                 </div>
 
-              </section>
+              </section>}
 
               {/* MAIN DASHBOARD GRID */}
 
@@ -561,13 +568,13 @@ function Workspace(props:AccessProps) {
 
                 {/* PARKING LAYOUT */}
 
-                <div className="panel parking-panel">
+                {simulated ? <div className="panel parking-panel"><h3>Simulated capacity</h3>{["free","reserved","occupied"].map(k=><p key={k} style={{marginTop:18}}>{k.toUpperCase()} · {Object.values(modeState.cfg?.bays||{}).filter(v=>v===k).length} / 4</p>)}</div> : <div className="panel parking-panel">
 
                   <div className="panel-header">
 
                     <div>
                       <h3>Parking Layout</h3>
-                      <p>Current readings · valid range 2–400 cm</p>
+                      <p>Last readings · valid for 15 s at 2–400 cm</p>
                     </div>
 
                     <button
@@ -625,7 +632,7 @@ function Workspace(props:AccessProps) {
                             ? "OCCUPIED"
                             : space.status === "free"
                               ? "AVAILABLE"
-                              : Number(space.reading?.distance_cm) > 400 || (Number(space.reading?.distance_cm)>0 && Number(space.reading?.distance_cm)<2) ? "OUT OF RANGE" : "UNCONFIRMED"}
+                              : measurement(space.reading,lastRefresh?.getTime()).toUpperCase()}
                         </div>
 
                         <div className="space-distance">
@@ -633,7 +640,7 @@ function Workspace(props:AccessProps) {
                           {space.reading?.distance_cm != null
                             ? `${Number(
                                 space.reading.distance_cm
-                              ).toFixed(1)} cm`
+                              ).toString()} cm`
                             : "--"}
                         </div>
 
@@ -650,7 +657,7 @@ function Workspace(props:AccessProps) {
                     {parkingSpaces.length} spaces configured
                   </div>
 
-                </div>
+                </div>}
 
                 {/* SYSTEM STATUS */}
 
@@ -796,23 +803,13 @@ function Workspace(props:AccessProps) {
                                 {sensor?.distance_cm != null
                                   ? `${Number(
                                       sensor.distance_cm
-                                    ).toFixed(1)} cm`
+                                    ).toString()} cm`
                                   : "--"}
                               </td>
 
                               <td>
-                                <span className={`table-status ${
-                                  !sensor
-                                    ? "unknown"
-                                    : sensor.detected
-                                      ? "occupied"
-                                      : "free"
-                                }`}>
-                                  {!sensor
-                                    ? "Unknown"
-                                    : sensor.detected
-                                      ? "Detected"
-                                      : "Clear"}
+                                <span className={`table-status ${liveStatus(sensor,lastRefresh?.getTime())}`}>
+                                  {measurement(sensor,lastRefresh?.getTime())}
                                 </span>
                               </td>
 
@@ -912,7 +909,7 @@ function Workspace(props:AccessProps) {
 
           ) : activePage === "Parking" ? (
 
-            <ParkingPage />
+            simulated ? <Simulation state={modeState}/> : <ParkingPage />
 
           ) : activePage === "Sensors" ? (
 
@@ -920,7 +917,7 @@ function Workspace(props:AccessProps) {
 
           ) : activePage === "Barriers" ? (
 
-            <BarriersPage authorized={config.infrastructure.commands} />
+            simulated ? <Simulation state={modeState}/> : <BarriersPage authorized={config.infrastructure.commands} />
 
           ) : activePage === "Reservations" ? (
 
@@ -932,6 +929,8 @@ function Workspace(props:AccessProps) {
 
           ) : activePage === "Alerts" ? (
             <AlertsPage alerts={alerts} navigate={navigate} />
+          ) : activePage === "AI Predictions" ? (
+            <Suspense fallback={<p>Loading…</p>}><Predictions /></Suspense>
           ) : activePage === "Statistics" ? (
             <Suspense fallback={<p>Loading reports…</p>}><StatisticsPage /></Suspense>
           ) : activePage === "History" ? (
@@ -943,7 +942,7 @@ function Workspace(props:AccessProps) {
             <SessionsPage />
 
           ) : (
-            <SettingsPage {...props} />
+            <>{user.role==="admin" && <Simulation state={modeState} edit/>}<SettingsPage {...props} /></>
           )}
           </Suspense>
         </div>

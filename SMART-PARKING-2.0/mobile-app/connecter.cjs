@@ -58,6 +58,9 @@ async function launch() {
     });
     if (!r.ok || (await r.json()).database !== "connected")
       throw Error("Base indisponible");
+    const spec = await fetch(base + "/openapi.json", {signal: AbortSignal.timeout(6000)});
+    if (!spec.ok || !(await spec.json()).paths?.["/mobile/recommendations/{ts}"]?.get)
+      throw Error("API 2.9 manquante. Relancez 02-LANCER.cmd depuis SmartParking29.");
     const probe = await fetch(base + "/mobile/state", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

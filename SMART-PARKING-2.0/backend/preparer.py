@@ -15,7 +15,13 @@ def main():
             run(sys.executable,'laboratoire.py','--init')
             return
         if mode!='1':raise SystemExit('Installation interrompue.')
-        source=Path.home()/'OneDrive/Desktop/Projects/SMART-PARKING-2.0/backend/.env'
+        source=Path.home()/'SmartParking28/backend/.env'
+        if not source.is_file():
+            source=Path.home()/'OneDrive/Desktop/Projects/SMART-PARKING-2.0/backend/.env'
+        if source.is_file():
+            print('Configuration proposée',source)
+            other=input('Entrée pour accepter ou chemin complet vers un autre fichier .env : ').strip().strip('"')
+            if other:source=Path(other)
         if not source.is_file():
             source=Path(input('Chemin complet de votre fichier backend/.env : ').strip().strip('"'))
         if not source.is_file():raise SystemExit('Fichier .env introuvable.')

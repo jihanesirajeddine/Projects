@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Smart Parking 2.8",
+    "name": "Smart Parking 2.9",
     "slug": "smart-parking-el-jadida",
     "scheme": "smartparking",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [

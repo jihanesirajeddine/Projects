@@ -1,4 +1,3 @@
-from typing import Literal
 from datetime import datetime
 from typing import Literal
 
@@ -83,13 +82,7 @@ class ReservationStatusUpdate(BaseModel):
     status: ReservationStatus
 
 
-class BookingChoice(BaseModel):
-    method: Literal["test","onsite","paypal","stripe","stripe_ok","paypal_ok"]
-    cents: int
-    receipt: str
-
 class ReservationResponse(BaseModel):
-    mobile_choice: BookingChoice | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,4 +1,4 @@
-import {liveStatus} from "../services/live";
+import {liveStatus,measurement} from "../services/live";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -58,16 +58,9 @@ function normalizeStatus(status: string): PlaceStatus {
   return "unknown";
 }
 
-function getStatusLabel(status: PlaceStatus,raw?:unknown) {
-  if(status==="unknown" && (Number(raw)>400 || (Number(raw)>0&&Number(raw)<2))) return "OUT OF RANGE";
-  switch (status) {
-    case "free":
-      return "AVAILABLE";
-    case "occupied":
-      return "OCCUPIED";
-    default:
-      return "NO RECENT SIGNAL";
-  }
+function getStatusLabel(sensor?: Parameters<typeof measurement>[0]) {
+  const status=measurement(sensor);
+  return status==="Clear"?"AVAILABLE":status==="Detected"?"OCCUPIED":status.toUpperCase();
 }
 
 function formatDate(value?: string | null) {
@@ -97,7 +90,7 @@ function formatDistance(value?: string | number | null) {
     return "--";
   }
 
-  return `${distance.toFixed(1)} cm`;
+  return `${distance.toString()} cm`;
 }
 
 // ==========================================
@@ -557,7 +550,7 @@ function ParkingPage() {
                   </div>
 
                   <div className="space-status">
-                    {getStatusLabel(status,sensor?.distance_cm)}
+                    {getStatusLabel(sensor)}
                   </div>
 
                   <div className="space-distance">
@@ -641,13 +634,9 @@ function ParkingPage() {
             <div className="parking-detail-status">
 
               <span
-                className={`parking-status-chip ${normalizeStatus(
-                  selectedPlace.status
-                )}`}
+                className={`parking-status-chip ${liveStatus(selectedSensor)}`}
               >
-                {getStatusLabel(
-                  normalizeStatus(selectedPlace.status),selectedSensor?.distance_cm
-                )}
+                {getStatusLabel(selectedSensor)}
               </span>
 
             </div>

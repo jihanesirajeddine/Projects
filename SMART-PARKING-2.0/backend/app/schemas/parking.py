@@ -9,7 +9,7 @@ class ParkingPlaceResponse(BaseModel):
 
     id: int
     place_code: str
-    status: Literal["free", "occupied", "unknown"]
+    status: Literal["free", "occupied"]
     last_changed_at: datetime
     updated_at: datetime
 

@@ -271,6 +271,8 @@ def create_session(
                 detail="Reservation not found."
             )
 
+        from app.simulation import protect_ticket
+        protect_ticket(db,reservation.reference)
         if reservation.status != "CONFIRMED":
 
             raise HTTPException(

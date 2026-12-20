@@ -1,0 +1,10 @@
+Smart Parking 2.9 • Correctif des prévisions et des distances
+
+Fermez les anciennes fenêtres API, Expo et Vite avec Ctrl+C.
+Si vous avez déjà installé SmartParking29, sauvegardez ce dossier, puis copiez le contenu du dossier SmartParking29 de cette archive dans celui de votre PC. Acceptez le remplacement des fichiers du projet. Le ZIP ne contient ni .env ni .venv. Ne remplacez pas vos propres modifications sans les comparer.
+Lancez 02-LANCER.cmd dans le dossier mis à jour. Si le port 8000 est occupé, fermez le précédent serveur. Le lanceur vérifie les deux routes avant de démarrer les interfaces. Rafraîchissez les pages avec Ctrl+F5.
+Pour une première installation, suivez LIRE-EN-PREMIER.txt.
+
+Lancez 05-DIAGNOSTIC.cmd pendant que le serveur fonctionne. Le résultat distingue API active et mesures de la base configurée localement. Une ancienne API peut répondre à /health tout en ignorant les prévisions. Vérifiez les deux lignes OK.
+Dans AI Predictions, activez XGBoost simulation. Sur mobile, dans Prévisions, choisissez XGBoost · Simulation à 11 h 30. Les scores simulés ne changent pas le plan en direct. L'historique peut manquer de mesures.
+Pour tester les places sans matériel, utilisez uniquement la base laboratoire et 03-SIMULER.cmd. Pour vos vrais capteurs, placez un carton plat devant chaque capteur à 25 cm puis 10 cm. Contrôlez à chaque étape les valeurs du diagnostic. Si la mesure reste hors plage, testez les modules séparément, alimentation débranchée pendant tout changement de câblage. Vérifiez les masses et les diviseurs de tension ECHO.

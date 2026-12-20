@@ -11,7 +11,7 @@ class ParkingPlace(Base):
 
     place_code = Column(String(5), unique=True, nullable=False)
 
-    status = Column(String(15), nullable=False, default="unknown")
+    status = Column(String(15), nullable=False, default="free")
 
     last_changed_at = Column(
         DateTime(timezone=True),

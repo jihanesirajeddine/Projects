@@ -7,13 +7,14 @@ from app.config import settings
 from app.database import test_database_connection
 from app.services.mqtt_service import start_mqtt_service, stop_mqtt_service, is_mqtt_connected
 from app.services.alert_service import start_monitor, stop_monitor
-from app import security, mobile_api
+from app import security, mobile_api, simulation
 from app.routers import (alerts, payments, parking, sensors, history, statistics, barriers,
                          reservations, sessions, vehicles, settings as site)
 
 
 @asynccontextmanager
 async def lifespan(app):
+    simulation.install()
     if settings.MQTT_ENABLED:
         start_mqtt_service()
     start_monitor()
@@ -59,6 +60,7 @@ async def invalid(request,exc):
                         status_code=422)
 
 
+app.include_router(simulation.router)
 app.include_router(mobile_api.router)
 app.include_router(security.router)
 app.include_router(site.router)
@@ -87,3 +89,6 @@ def health_check():
 def checkout_return():
     from fastapi.responses import PlainTextResponse
     return PlainTextResponse("Smart Parking • Environnement de test. Revenez au ticket et appuyez sur Vérifier. Aucun débit réel.")
+
+from app.forecasting import router as ai_router
+app.include_router(ai_router)

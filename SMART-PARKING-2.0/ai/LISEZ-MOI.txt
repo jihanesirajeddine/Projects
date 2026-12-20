@@ -1,0 +1,15 @@
+SMART PARKING 2.8 • ANALYSE EXPÉRIMENTALE
+Ouvrez Rapport.html dans le navigateur. Aucun serveur nécessaire. Le rapport décrit les quatre CSV reçus et reste fixe.
+Pour recalculer les CSV de resultats/ dans une copie séparée, ouvrez PowerShell dans le dossier ai. Python 3.12 recommandé pour ces versions. Utilisez un environnement séparé du backend.
+
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe analyse.py
+
+Le calcul a été testé sous Linux avec XGBoost CPU 3.1.3. Le paquet xgboost pour Windows fournit la même API. Les durées en ms varient selon la machine.
+Les quatre fichiers sources sont dans data/raw/. Le programme ne modifie ni FastAPI ni PostgreSQL. Les fichiers de resultats/ sont régénérés avec les mêmes noms à chaque exécution. Conservez une copie avant de changer les entrées.
+dataset_ia.csv suit le format timestamp_ms,place,free du script predict.py du projet. 1 = libre, 0 = occupée. Les étiquettes sont issues du seuil de distance. Ne chargez pas de modèle issu de ces données dans PARK_MODEL pour la production.
+audit_places.csv conserve les rejets. Les données brutes demeurent intactes. qualite.csv détaille les mesures hors plage par capteur. jours.csv et series.csv indiquent les volumes et interruptions. couverture_horaire.csv compte les jours distincts sur toute la période de cet export de moins de 60 jours. La sélection par heure et type de jour reproduit le principe historique. Ne pas confondre la fréquence globale du comparatif avec cette méthode conditionnelle.
+rapprochement.csv associe chaque cycle au relevé agrégé le plus proche sous une seconde. Une capacité différente de 4 ou un rapprochement ambigu exclut la paire de la comparaison. Les fichiers evenements.csv et reservations_controle.csv servent à l’audit uniquement.
+scores.csv et predictions_test.csv documentent le dernier jour. Les probabilités sont exprimées de 0 à 1. Une cellule vide de précision indique zéro prédiction positive. L’essai compare des probabilités selon l’horaire, sans garantie à un horizon de 30 minutes.
+Dans suivi_terrain.csv, saisir une ligne par changement réel et par place, avec date et heure ISO 8601 incluant le décalage UTC, état libre ou occupée constaté indépendamment, origine banc ou terrain, et contexte. Ne pas saisir de données sur les personnes. Conserver les valeurs manquantes comme inconnues.

@@ -1,3 +1,4 @@
+import {measurement,chip} from "../services/live";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -25,7 +26,7 @@ import "./SensorsPage.css";
 
 const EXPECTED_SENSOR_COUNT = 6;
 const REFRESH_INTERVAL_MS = 5000;
-const SENSOR_STALE_AFTER_MS = 30_000;
+const SENSOR_STALE_AFTER_MS = 15_000;
 const HISTORY_LIMIT = 120;
 
 const SENSOR_LOCATIONS: Record<number, string> = {
@@ -51,7 +52,7 @@ function formatDistance(value?: string | number | null): string {
   if (value === null || value === undefined) return "--";
   const distance = Number(value);
   return Number.isFinite(distance) && distance >= 0
-    ? `${distance.toFixed(2)} cm`
+    ? `${distance.toString()} cm`
     : "--";
 }
 
@@ -93,7 +94,7 @@ function getSensorHealth(reading?: SensorReading): SensorHealth {
   const timestamp = new Date(reading.measured_at).getTime();
   if (!Number.isFinite(timestamp)) return "no-data";
 
-  return Date.now() - timestamp <= SENSOR_STALE_AFTER_MS
+  return timestamp <= Date.now() && Date.now() - timestamp < SENSOR_STALE_AFTER_MS
     ? "online"
     : "stale";
 }
@@ -190,7 +191,7 @@ function SensorsPage() {
   const staleCount = sensors.filter((sensor) => sensor.health === "stale").length;
   const noDataCount = sensors.filter((sensor) => sensor.health === "no-data").length;
   const detectedCount = sensors.filter(
-    (sensor) => sensor.health === "online" && sensor.reading?.detected
+    (sensor) => measurement(sensor.reading) === "Detected"
   ).length;
 
   const chartData = useMemo(() => {
@@ -281,7 +282,7 @@ function SensorsPage() {
         <Activity size={17} />
         <span>
           A sensor is considered <strong>reporting</strong> when its latest measurement
-          is no more than 30 seconds old. Older measurements are marked as stale.
+          is less than 15 seconds old. Older measurements are marked as stale.
         </span>
       </div>
 
@@ -310,7 +311,7 @@ function SensorsPage() {
             <span className="sensor-stat-icon amber"><Clock3 size={19} /></span>
           </div>
           <strong>{loading ? "--" : staleCount}</strong>
-          <small>Latest data older than 30 seconds</small>
+          <small>Latest data at least 15 seconds old</small>
         </article>
 
         <article className="sensor-stat-card">
@@ -376,19 +377,9 @@ function SensorsPage() {
 
                   <div className="sensor-device-bottom">
                     <span
-                      className={`sensor-detection-chip ${
-                        reading
-                          ? reading.detected
-                            ? "detected"
-                            : "clear"
-                          : "unknown"
-                      }`}
+                      className={`sensor-detection-chip ${chip(measurement(reading))}`}
                     >
-                      {reading
-                        ? reading.detected
-                          ? "Object detected"
-                          : "No object detected"
-                        : "No reading"}
+                      {measurement(reading)}
                     </span>
                     <span className="sensor-age">
                       {getAgeLabel(reading?.measured_at)}
@@ -559,9 +550,9 @@ function SensorsPage() {
                       <td>{formatDistance(reading.distance_cm)}</td>
                       <td>
                         <span className={`sensor-table-detection ${
-                          reading.detected ? "detected" : "clear"
+                          chip(measurement(reading,Date.now(),true))
                         }`}>
-                          {reading.detected ? "Detected" : "Clear"}
+                          {measurement(reading,Date.now(),true)}
                         </span>
                       </td>
                       <td>{formatDate(reading.measured_at)}</td>

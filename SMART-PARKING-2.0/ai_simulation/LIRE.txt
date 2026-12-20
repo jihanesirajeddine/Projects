@@ -1,0 +1,29 @@
+SMART PARKING 2.8   /   LABORATOIRE IA   /   DONNÉES SYNTHÉTIQUES
+
+Démarrage immédiat
+Extraire le ZIP dans un dossier séparé, par exemple SmartParking28\ai_simulation. Ouvrir Demo.html dans un navigateur. Aucun serveur n’est nécessaire. La démo permet de tester les deux derniers mois de 2026. Pour le 16 novembre à 11 h, observer les scores puis exclure P4 et comparer. Les exclusions manuelles s’appliquent à toute la fenêtre. Elles simulent les réservations sans modifier de données. La probabilité concerne uniquement la disponibilité physique à l’heure proposée. Même la meilleure option peut être peu probable.
+
+Reproduire les calculs sous Windows
+Dans PowerShell, depuis le dossier contenant simulation.py, avec Python 3.12 installé et Internet pour les dépendances, exécuter les lignes suivantes.
+
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe simulation.py
+.\.venv\Scripts\python.exe verifier.py
+
+simulation.py remplace les CSV, les modèles et Demo.html de ce dossier. Conserver une copie des résultats précédents pour comparer différentes simulations. Aucun accès aux données du projet. Essais effectués sous Linux avec XGBoost CPU 3.1.3. Le paquet Windows xgboost fournit la même API.
+
+API de démonstration facultative
+.\.venv\Scripts\python.exe -m uvicorn api_demo:app --host 127.0.0.1 --port 8010
+Ouvrir http://127.0.0.1:8010/docs. GET /mobile/forecast/{ts}?window=true retourne sept listes de quatre entiers dans l’ordre P1 à P4. Le champ timestamp_ms du CSV donne des instants utilisables. La date est interprétée dans Africa/Casablanca. Chaque horaire est arrondi à la demi-heure inférieure. Hors 2026 ou hors 7 h–20 h, les valeurs sont nulles. Le serveur lit les scores calculés à l’avance. Il n’implémente aucun compte, aucune réservation et ne remplace pas le serveur du projet sur 8000. Ne pas rediriger EXPO_PUBLIC_API_URL vers 8010. Ne jamais publier ce serveur local.
+Le fichier poids_demo_28.json a le format des sept coefficients de la logistique Smart Parking 2.8. Il ne représente pas XGBoost. Le fichier xgboost_simulation.json est un modèle XGBoost distinct. Ne mettre aucun des deux dans PARK_MODEL sur le serveur réel. La démonstration illustre seulement le contrat de réponse.
+
+Protocole
+Une année civile 2026 hypothétique, quatre places, 26 observations par place et par jour, toutes les 30 minutes de 7 h à 19 h 30 incluses. Fin d’activité imposée à 20 h. Graine 2806. Les périodes de cours, vacances et examens sont des hypothèses pédagogiques. Aucun calendrier officiel n’est utilisé. Paramètres modifiables dans period et generate. Le profil de demande tient compte du jour, de la période, des pics horaires et d’un facteur journalier aléatoire. Les réservations sont établies avant les arrivées spontanées. Une absence conserve le blocage du créneau dans ce scénario simplifié. Les annulations libèrent le créneau. Les séjours ne se superposent pas sur une place. Les durées, pannes de capteurs et tarifs sont fictifs. Le générateur ne reproduit pas toutes les règles du backend et ne constitue pas un relevé de fréquentation.
+parking_simule.csv — free vaut 1 si aucune voiture physique n’occupe la place, 0 sinon. reserve signale un blocage de calendrier. reservable_instant exige la liberté physique et l’absence de blocage. Les distances sont simulées après l’occupation. Une panne induit une distance vide ou hors plage, mais le simulateur connaît toujours la vérité physique. Cette vérité est inaccessible en fonctionnement réel sans contrôle indépendant.
+sejours.csv — entrées, sorties, lien éventuel vers une réservation, durées et montants théoriques à 5 MAD par heure commencée. Aucun encaissement. reservations.csv — statuts simulés. compat_28_synthetique.csv — format minimal accepté par predict.py. Garder tous ces CSV distincts des relevés de la maquette.
+
+Évaluation
+Entraînement janvier–août, choix par Brier minimal sur septembre–octobre, test final novembre–décembre. Les mêmes instants ne figurent pas dans deux lots. Les entrées de la logistique 2.8 sont la constante, le sinus et le cosinus de l’heure, le week-end et P2/P3/P4. Pour les modèles enrichis, retirer la constante et ajouter le jour de semaine de 0 à 6, examens puis vacances. Les distances, états instantanés et réservations finales ne sont pas des variables prédictives. L’effet de l’algorithme et celui des nouvelles variables peuvent donc se combiner.
+scores.csv — VP, FP, VN et FN au seuil 0,5 pour la classe libre. AUC ROC et précision moyenne mesurent le classement, Brier l’erreur quadratique des probabilités. previsions.csv contient tous les lots, y compris les résultats d’apprentissage qui ne servent pas à estimer la performance future. grille_demo.json contient les scores arrondis. Le notebook permet de consulter les résultats et de relancer les commandes avec un noyau disposant des dépendances.
+Conclusion — les performances décrivent uniquement ce scénario simulé. Une validation nécessite des observations réelles annotées, plusieurs périodes distinctes, des données couvrant P2 et P4 dans les deux états et des contrôles de calibration. Conserver le filtre de conflits et la gestion de l’état inconnu indépendamment des probabilités.

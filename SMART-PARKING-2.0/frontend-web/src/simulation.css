@@ -1,0 +1,11 @@
+.sim29{padding:22px;background:white;border:1px solid #dedff0;border-radius:22px;margin-bottom:18px;color:#171932}
+.sim29 small,.sim-label{color:#5745ed;letter-spacing:1px;font-size:12px;font-weight:750}
+.sim-label{padding:12px 16px;background:#efedff;border-radius:12px;margin-bottom:16px}
+.sim29 h2{margin:8px 0 16px;font-size:21px}
+.sim-actions,.sim-grid{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sim29 button,.sim29 input{padding:10px 14px;font:inherit;font-size:14px;font-weight:650;color:#4237b9;background:#fff;border:1px solid #d9dcee;border-radius:12px}
+.sim29 button{cursor:pointer}.sim29 button:hover,.sim29 button[aria-pressed=true]{background:#5845ed;color:white}
+.sim29 input{width:90px}.sim29 label,.sim29 p{font-size:14px;color:#636883;line-height:1.55;margin:12px 0}
+.sim29 [role=alert]{color:#a43820}
+.sim-grid{align-items:stretch}.sim-grid>div{display:grid;gap:10px;flex:1 1 124px;padding:16px;border-radius:16px;font-size:14px}
+.sim-grid b{font-size:22px}.sim-free{background:#e2f8f0;color:#086448}.sim-reserved{background:#fff3db;color:#925000}.sim-occupied{background:#fff0ed;color:#af3322}

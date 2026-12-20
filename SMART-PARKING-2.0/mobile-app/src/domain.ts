@@ -42,6 +42,7 @@ export type Data = {
     reason: string;
   }[];
   sensors: (number | null)[];
+  simulation?: {mode:string; bays?:Record<string,string>; lane?:string};
   source: string;
   gates: Record<string, string>;
 };

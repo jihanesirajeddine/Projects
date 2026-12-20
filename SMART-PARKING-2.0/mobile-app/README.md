@@ -1,7 +1,7 @@
-# Smart Parking 2.8 — voir LIRE-EN-PREMIER.txt à la racine
+# Smart Parking 2.9 — voir LIRE-EN-PREMIER.txt à la racine
 Le style clair violet reste actif. La simulation comporte un profil administrateur local pour présenter les écrans. Les comptes enregistrés sur le serveur sont conducteurs par défaut. Pour promouvoir un compte dont vous avez vérifié le titulaire, ouvrez un terminal dans backend avec le même environnement Python que FastAPI. Lancez la commande suivante.
 
-    python "$env:USERPROFILE\SmartParking28\mobile-app\integration\admin.py"
+    python "$env:USERPROFILE\SmartParking29\mobile-app\integration\admin.py"
 
 Saisissez l'adresse du compte mobile, vérifiez le nom et l'identifiant puis tapez ADMIN. Pour révoquer le rôle, relancez ce script et tapez RETIRER. Avec SQLite, exécutez-le dans gateway avec son environnement Python. Les comptes web existants et les droits mobiles restent distincts. Dans Profil > Administration, consultez les six capteurs, le tarif et les 50 réservations les plus récentes avec les modes de règlement mobile éventuels. La modification du tarif et la validation des entrées physiques restent dans le tableau web.
 

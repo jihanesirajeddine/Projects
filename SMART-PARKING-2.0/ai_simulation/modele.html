@@ -1,0 +1,40 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Smart Parking • Laboratoire IA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#191932;background:#f5f5fc;font:16px/1.45 system-ui,sans-serif}main{margin:auto;max-width:980px;padding:22px}header,.between{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{font-weight:800;letter-spacing:.04em;padding:10px 0}header span{color:#5535be;background:#e7e2ff;padding:7px 12px;border-radius:20px;font-size:12px}h1{font-size:clamp(26px,4vw,38px);line-height:1.14;margin:22px 0 7px;letter-spacing:-.04em}h2{font-size:20px;margin:0 0 12px}p{margin:6px 0 15px;color:#555674;font-size:15px}section,.hero{border-radius:22px;padding:22px;margin:14px 0;background:white;border:1px solid #e5e4f2}.hero{background:#332584;color:white;display:grid;grid-template-columns:1fr 1fr;gap:20px}.hero div+div{padding-left:22px;border-left:1px solid #7566c1}.hero strong{font-size:clamp(22px,3vw,31px);display:block;margin:6px 0}.hero small{color:#e1dcff}label{font-size:14px;font-weight:650}input,select,button{border:1px solid #d9d8ec;color:inherit;background:#f7f7fe;padding:10px;font:inherit;border-radius:12px}input,select{display:block;margin-top:6px}button{cursor:pointer;font-weight:600}button[aria-pressed=true]{background:#fce8de;color:#94341a}#exclude{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.line{display:grid;grid-template-columns:55px 38px 1fr 50px;gap:10px;align-items:center;margin:10px 0;font-size:14px}.line em{font-style:normal;font-weight:700;color:#5743d7}.line i{background:#f1effc;border-radius:20px;height:12px}.line b{height:100%;background:#6954e7;display:block;border-radius:20px}.line.best b{background:#108569}.line.best em{color:#108569}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}td,th{padding:10px;text-align:right;border-bottom:1px solid #ececf5}td:first-child,th:first-child{text-align:left}th{color:#666487}tr.win{background:#eeeaff;color:#4122b6;font-weight:bold}details{margin-top:18px}summary{cursor:pointer;font-weight:650}footer{font-size:13px;color:#5c5d7a} @media(max-width:550px){main{padding:12px}section,.hero{padding:15px}.hero{grid-template-columns:1fr}.hero div+div{padding:12px 0 0;border:0;border-top:1px solid #7566c1}.line{gap:4px}td,th{padding:8px}}
+</style><main><header>SMART PARKING　/　IA<span>SIMULATION • 2026</span></header>
+<h1>Quand arriver au parking ?</h1><p>Faculté des Sciences d’El Jadida · 4 places · données fictives, sans accès au parking réel</p>
+<section><div class="between">
+<label>Jour de test<input type=date min=2026-11-01 max=2026-12-31 id="date" value="2026-11-16"></label>
+<label>Arrivée souhaitée<select id="hour"></select></label>
+<div><label>Places à exclure sur toute la fenêtre</label><div id="exclude"></div></div></div></section>
+<div class="hero" aria-live="polite"><div id="now"></div><div id="later"></div></div>
+<section><div class="between"><h2>Sept arrivées possibles</h2><b id="day"></b></div><div id="bars"></div>
+<p id="explain"></p><details><summary>Comparer les quatre places</summary><div id="grid"></div></details></section>
+<section><h2>Résultats sur novembre et décembre</h2><p>6 344 observations de test · classe positive « libre » · seuil de décision de 50 %</p><div style="overflow:auto"><table><thead><tr><th>Méthode</th><th>Brier ↓</th><th>Exactitude</th><th>Rappel libre</th><th>F1</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p>Le Brier mesure l’écart entre probabilité et résultat. Le plus faible sur septembre–octobre a servi à sélectionner le modèle. Les mois de janvier à août ont servi à l’entraînement.</p>
+<details><summary>Comment interpréter ces résultats ?</summary><p id="errors"></p><p>L’heure, le jour, le type de période et la place servent à prévoir la disponibilité physique. L’occupation, les distances et les réservations finales ne servent pas de variables d’entrée. Les exclusions manuelles simulent les conflits de calendrier. La démo ne bloque aucune place et ne lit aucun compte utilisateur.</p></details></section>
+<footer>Laboratoire Smart Parking 2.8 • Horaires locaux du Maroc. Les prévisions sont calculées à l’avance sur un scénario fictif. Ces résultats ne mesurent pas la performance sur le campus.</footer></main>
+<script>
+const data=/*GRILLE*/,el=id=>document.getElementById(id),fmt=n=>n.toFixed(3).replace('.',','),pct=n=>(100*n).toFixed(1).replace('.',',')+' %',time=i=>String(7+Math.floor(i/2)).padStart(2,'0')+' h '+(i%2?'30':'00');
+for(let i=0;i<20;i++)el('hour').add(new Option(time(i),i));el('hour').value=8;
+let off=new Set();
+for(let j=0;j<4;j++){let b=document.createElement('button');b.textContent='P'+(j+1);b.setAttribute('aria-pressed','false');b.onclick=()=>{if(off.has(j))off.delete(j);else off.add(j);b.setAttribute('aria-pressed',off.has(j));show()};el('exclude').append(b)}
+function show(){
+const d=el('date').value,start=+el('hour').value;
+if(!el('date').validity.valid||!data.grille[d]){el('now').textContent='Choisissez une date de novembre ou décembre 2026.';for(let i of ['later','bars','grid','day','explain'])el(i).textContent='';return}
+let options=data.grille[d].slice(start,start+7).map((v,i)=>{let best=Math.max(...v.filter((_,j)=>!off.has(j)));return {v,t:time(start+i),best,p:'P'+(1+v.findIndex((x,j)=>x===best&&!off.has(j)))}})
+let top=options.reduce((a,b)=>a.best>=b.best?a:b)
+el('day').textContent=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})
+function label(o,s){return '<small>'+s+'</small><strong>'+(off.size===4?'Aucune option':o.p+' · '+o.t)+'</strong>'+(off.size===4?'Toutes les places sont exclues':o.best+' % de probabilité estimée')}
+el('now').innerHTML=label(options[0],'AU DÉPART DU CRÉNEAU');el('later').innerHTML=label(top,'MEILLEURE ESTIMATION')
+el('bars').innerHTML=off.size===4?'Réactivez une place pour comparer les horaires.':options.map(o=>'<div class="line '+(o===top?'best':'')+'"><span>'+o.t+'</span><em>'+o.p+'</em><i><b style="width:'+o.best+'%"></b></i><strong>'+o.best+' %</strong></div>').join('')
+el('explain').textContent=data.modele+' estime la probabilité qu’une place soit libre à l’arrivée. Le score ne garantit pas sa disponibilité pendant toute la durée. À égalité, la première option est affichée.'
+el('grid').innerHTML='<table><tr><th>Heure</th><th>P1</th><th>P2</th><th>P3</th><th>P4</th></tr>'+options.map(o=>'<tr><td>'+o.t+'</td>'+o.v.map((n,j)=>'<td>'+(off.has(j)?'—':n+' %')+'</td>').join('')+'</tr>').join('')+'</table>'
+}
+el('date').onchange=el('hour').onchange=show;show()
+for(let m of data.scores.filter(x=>x.periode==='test')){
+let winner=m.modele===data.modele;
+el('metrics').innerHTML+='<tr class="'+(winner?'win':'')+'"><td>'+m.modele+'</td><td>'+fmt(m.brier)+'</td><td>'+pct(m.exactitude)+'</td><td>'+pct(m.rappel_libre)+'</td><td>'+fmt(m.f1)+'</td></tr>'
+if(winner)el('errors').textContent=m.modele+' a annoncé '+m.FP+' fois une place libre alors qu’elle était occupée dans la simulation. Il a manqué '+m.FN+' places libres sur '+(m.VP+m.FN)+' observations libres.'
+}
+</script></html>

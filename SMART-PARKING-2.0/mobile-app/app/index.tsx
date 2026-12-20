@@ -66,7 +66,9 @@ export default function Mobile() {
   });
   const compact = useWindowDimensions().width < 365;
   const qrRef = useRef<any>(null),
-    [model, setModel] = useState<(number | null)[]>([]);
+    [simAI, setSimAI] = useState(false),
+    [originAI, sourceAI] = useState("loading"),
+    [fromAI, chosenAI] = useState(false);
   const [page, P] = useState("splash"),
     [history, H] = useState<string[]>([]),
     scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -361,19 +363,22 @@ export default function Mobile() {
     editing = own.find((r) => r.id === edit);
   const stale = !demo && (!online || now - last > 16000);
   const vs = stale ? Array(6).fill(null) : d.sensors;
-  const states = places.map((_, i) => state(vs[i], i)),
+  const virtual = !demo && !stale && d.source === "SIM" ? d.simulation?.bays : undefined;
+  const states = places.map((p, i) => virtual ? (virtual[p]==="occupied" ? "busy" : "free") : state(vs[i], i)),
     count = states.filter(
-      (x, i) => x === "free" && !conflict(d.rows, places[i], now, now + 1),
+      (x, i) => x === "free" && virtual?.[places[i]]!=="reserved" && !conflict(d.rows, places[i], now, now + 1),
     ).length;
   const missing = states.filter((x) => x === "unknown").length;
   function signal(i: number) {
     const info = d.spots?.[i];
     if (stale) return tr("Hors ligne", "Offline", "غير متصل");
+    if (info?.reason === "stale") return tr("Mesure ancienne", "Stale data", "قراءة قديمة");
+    if (info?.reason === "missing") return tr("Aucune mesure", "No data", "لا توجد قراءة");
     if (info?.raw && (info.raw < 2 || info.raw > 400))
       return (
         tr("Hors plage", "Out of range", "خارج النطاق") +
         " · " +
-        info.raw.toFixed(1) +
+        (info.raw < 2 ? "< 2" : "> 400") + " (" + String(info.raw) + ")" +
         " cm"
       );
     return info?.reason === "echo"
@@ -391,31 +396,50 @@ export default function Mobile() {
     end = start + Number(duration) * min,
     amount = fee(start, end, d.rate);
   useEffect(() => {
-    let valid = true;
-    setModel([]);
     setFuture([]);
-    if (!demo && token && page === "results" && Number.isSafeInteger(start)) {
-      fetch(base + "/mobile/forecast/" + start + "?window=true", {
-        headers: { Authorization: "Bearer " + token },
+    sourceAI("loading");
+    if (demo || !token || page !== "results" || !Number.isSafeInteger(start))
+      return;
+    const controller = new AbortController();
+    let alive = true;
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    fetch(base + "/mobile/recommendations/" + start + "?simulation=" + simAI, {
+      headers: { Authorization: "Bearer " + token },
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        if (r.status === 404) throw Error("missing-route");
+        if (!r.ok) throw Error();
+        const { values, source } = await r.json();
+        if (
+          !["simulation", "history", "fallback"].includes(source) ||
+          !Array.isArray(values) ||
+          values.length !== 7 ||
+          !values.every(
+            (row: any) =>
+              Array.isArray(row) &&
+              row.length === 4 &&
+              row.every(
+                (n) => n === null || (Number.isFinite(n) && n >= 0 && n <= 100),
+              ),
+          )
+        )
+          throw Error();
+        if (alive) {
+          setFuture(values);
+          sourceAI(source);
+        }
       })
-        .then((r) => (r.ok ? r.json() : []))
-        .then((v) => {
-          if (
-            valid &&
-            Array.isArray(v) &&
-            v.length === 7 &&
-            v.every((row) => Array.isArray(row) && row.length === 4)
-          ) {
-            setFuture(v);
-            setModel(v[0]);
-          }
-        })
-        .catch(() => {});
-    }
+      .catch((e) => {
+        if (alive) sourceAI(e.message === "missing-route" ? "missing" : "error");
+      })
+      .finally(() => clearTimeout(timeout));
     return () => {
-      valid = false;
+      alive = false;
+      controller.abort();
+      clearTimeout(timeout);
     };
-  }, [start, page, demo, token]);
+  }, [start, page, demo, token, simAI]);
   const schedule = JSON.stringify(
     own.map((r) => [r.id, r.start, r.end, r.status]),
   );
@@ -434,10 +458,12 @@ export default function Mobile() {
             : null,
       }))
       .filter((x) => !conflict(d.rows, x.p, s, e, ref, vehicle))
-      .sort((a, b) => (b.score || 0) - (a.score || 0));
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   const options = ranking(start, end, edit, plate),
     best = ranking(now + hour, now + 2 * hour)[0];
   function book(p = "", r?: Ticket) {
+    setSimAI(false);
+    chosenAI(false);
     let s = r?.start || initial();
     E(r?.id || "");
     S(p || r?.place || "P4");
@@ -532,8 +558,8 @@ export default function Mobile() {
           ),
         );
       if (
-        state(vs[i], i) !== "busy" ||
-        (!r.arrival && states[places.indexOf(r.place)] !== "free")
+        !virtual && (state(vs[i], i) !== "busy" ||
+        (!r.arrival && states[places.indexOf(r.place)] !== "free"))
       )
         throw Error(
           tr(
@@ -559,7 +585,7 @@ export default function Mobile() {
       } else
         await api(
           r.arrival ? "exit" : "entry",
-          byScan ? { scan } : { id: r.id },
+          { ...(byScan ? { scan } : { id: r.id }), simulation: !!virtual },
         );
       R(undefined);
       SC("");
@@ -721,7 +747,7 @@ export default function Mobile() {
     row(
       <>
         <Mark />
-        {txt("Smart Parking 2.8", 17, true)}
+        {txt("Smart Parking 2.9", 17, true)}
       </>,
     );
   const badge = (s: string, c = accent, b = soft) => (
@@ -868,7 +894,7 @@ export default function Mobile() {
           <View style={{ flexDirection: "row", gap: 11 }}>
             {[j, j + 1].map((i) => {
               const p = places[i],
-                b = conflict(d.rows, p, now, now + 1),
+                b = virtual ? virtual[p]==="reserved" : conflict(d.rows, p, now, now + 1),
                 st = states[i],
                 open = st === "free" && !b;
               const col =
@@ -953,10 +979,11 @@ export default function Mobile() {
           </View>
         </React.Fragment>
       ))}
+      {virtual && note(tr("Simulation · Les réservations à venir sont protégées. L’entrée et la sortie se simulent depuis le ticket.", "Simulation · Future bookings protected. Use your ticket to enter or exit.", "محاكاة • الدخول والخروج من التذكرة"))}
       {!!missing &&
         note(
           tr(
-            "Les derniers états ne garantissent pas la disponibilité. Touchez la place pour les détails.",
+            "Les places exigent une mesure de moins de 15 s entre 2 et 400 cm. Les prévisions simulées ne modifient pas ce plan.",
             "Last known states are not live. Tap a space for details.",
             "البيانات السابقة ليست مباشرة. اضغط للتفاصيل.",
           ),
@@ -1148,6 +1175,7 @@ export default function Mobile() {
     });
   }
   const result = (p: string) => {
+    chosenAI(page === "results" && originAI === "simulation");
     S(p);
     setMethod(editing?.payment?.method === "test" ? "test" : "onsite");
     setDecline(false);
@@ -1423,7 +1451,7 @@ export default function Mobile() {
             {strip(
               "trending-up",
               ai +
-                (best
+                (best?.score != null
                   ? "   ·   " +
                     best.p +
                     (best.score ? "   " + best.score + " %" : "")
@@ -1555,7 +1583,7 @@ export default function Mobile() {
               <>
                 {txt(sel, 42, true, accent)}
                 {txt(
-                  states[i] === "unknown"
+                  virtual?.[sel]==="reserved" ? reserved : states[i] === "unknown"
                     ? signal(i)
                     : states[i] === "busy"
                       ? occupied
@@ -1584,7 +1612,7 @@ export default function Mobile() {
                   )}
                 {link(maps, "navigation", () => go("maps"))}
                 {note(
-                  d.rate +
+                  virtual ? d.rate + " MAD/h · Simulation" : d.rate +
                     " MAD/h   ·   S" +
                     (i + 1) +
                     "   " +
@@ -1754,15 +1782,15 @@ export default function Mobile() {
           </>
         );
       case "results": {
-        const suggestion = Array.from(
+        const comparison = Array.from(
           { length: 7 },
           (_, i) => start + i * 30 * min,
-        )
-          .map((t) => ({
-            t,
-            pick: ranking(t, t + end - start, edit, plate)[0],
-          }))
-          .filter((x) => x.pick)
+        ).map((t) => ({
+          t,
+          pick: ranking(t, t + end - start, edit, plate)[0],
+        }));
+        const suggestion = comparison
+          .filter((x) => x.pick?.score != null)
           .sort((a, b) => (b.pick.score ?? -1) - (a.pick.score ?? -1))[0];
         let alt = Array.from(
           { length: 48 },
@@ -1771,25 +1799,79 @@ export default function Mobile() {
         return (
           <>
             {txt(stamp(start) + " → " + stamp(end), 18, true)}
+            {!demo &&
+              row(
+                <>
+                  {chip(
+                    tr("Historique", "History", "السجل"),
+                    () => {
+                      if (simAI) {
+                        setFuture([]);
+                        sourceAI("loading");
+                        setSimAI(false);
+                      }
+                    },
+                    !simAI,
+                  )}
+                  {chip(
+                    "XGBoost · " + tr("Simulation", "Simulation", "محاكاة"),
+                    () => {
+                      if (!simAI) {
+                        setFuture([]);
+                        sourceAI("loading");
+                        setSimAI(true);
+                      }
+                    },
+                    simAI,
+                  )}
+                </>,
+              )}
             {note(
-              model.some((v) => v != null)
+              demo
                 ? tr(
-                    "Estimation expérimentale à l’arrivée",
-                    "Experimental arrival model",
-                    "نموذج تجريبي",
+                    "Simulation locale • données fictives",
+                    "Local demo • fictional data",
+                    "محاكاة محلية",
                   )
-                : demo
-                  ? tr(
-                      "Simulation pédagogique • probabilités fictives à l’arrivée",
-                      "Simulated probabilities at arrival",
-                      "احتمالات محاكاة عند الوصول",
-                    )
-                  : tr(
-                      "Créneaux compatibles. Aucun modèle validé.",
-                      "Calendar availability. No validated model.",
-                      "حسب الحجوزات دون نموذج تنبؤ.",
-                    ),
+                : originAI === "loading"
+                  ? "…"
+                  : originAI === "missing" ? tr("API de prévisions introuvable (404). Relancez le backend 2.9 sur le port 8000. Calendrier uniquement.", "Forecast API missing (404). Start backend 2.9 on port 8000. Calendar only.", "خدمة التوقعات غير متاحة. شغل الخادم 2.9")
+                  : originAI === "error"
+                    ? tr(
+                        "Prévisions indisponibles. Calendrier uniquement.",
+                        "Forecast unavailable. Calendar only.",
+                        "التقويم فقط",
+                      )
+                    : originAI === "simulation"
+                      ? tr(
+                          "Simulation XGBoost • 7 h–20 h au Maroc. Scores fictifs, indépendants des capteurs. La réservation sera enregistrée sur le serveur.",
+                          "Synthetic XGBoost scores • 07–20 Morocco time. Booking will be saved on the server.",
+                          "توقعات تجريبية والحجز يسجل على الخادم",
+                        )
+                      : (originAI === "fallback"
+                          ? tr(
+                              "Modèle indisponible. ",
+                              "Model unavailable. ",
+                              "النموذج غير متاح ",
+                            )
+                          : "") +
+                        tr(
+                          "Historique sur 60 jours • 3 jours comparables requis par place.",
+                          "60-day history • 3 comparable days per spot required.",
+                          "سجل 60 يوما، 3 أيام متشابهة مطلوبة",
+                        ),
             )}
+            {!demo &&
+              originAI !== "loading" &&
+              originAI !== "error" && originAI !== "missing" &&
+              !future.flat().some((v) => v != null) &&
+              note(
+                tr(
+                  "Aucun score pour ces horaires. Essayez XGBoost · Simulation entre 7 h et 20 h ou choisissez une place ci-dessous. Le calendrier ne garantit pas une place libre.",
+                  "No score. Calendar conflicts only.",
+                  "لا توجد توقعات",
+                ),
+              )}
             {suggestion &&
               box(
                 <>
@@ -1826,18 +1908,65 @@ export default function Mobile() {
                       "مقارنة على مدى 3 ساعات",
                     ),
                   )}
-                  {suggestion.t !== start &&
-                    btn(
-                      tr("Choisir cet horaire", "Use this time", "اختر الوقت"),
-                      () => {
-                        Z(day(suggestion.t));
-                        X(clock(suggestion.t));
-                      },
-                      "clock",
-                      true,
-                    )}
+                  {comparison.map(({ t, pick }) => (
+                    <View
+                      key={t}
+                      style={{
+                        flexDirection: flow,
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      {txt(clock(t), 13, true)}
+                      {txt(pick?.score == null ? "—" : pick.p, 13, true, dim)}
+                      <View
+                        style={{
+                          flex: 1,
+                          backgroundColor: border,
+                          height: 8,
+                          borderRadius: 6,
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: 8,
+                            borderRadius: 6,
+                            backgroundColor:
+                              t === suggestion.t ? "#10866a" : blue,
+                            width: ((pick?.score ?? 0) + "%") as any,
+                          }}
+                        />
+                      </View>
+                      {txt(
+                        pick?.score == null ? "—" : pick.score + " %",
+                        13,
+                        true,
+                      )}
+                    </View>
+                  ))}
+                  {note(
+                    tr(
+                      "Chaque ligne montre la meilleure place sans conflit pour la durée choisie. Le score concerne l’arrivée. Un tiret indique une estimation absente.",
+                      "Best conflict-free spot for your duration. Scores apply at arrival. A dash means no estimate.",
+                      "أفضل مكان متاح لكل موعد، النسبة تخص وقت الوصول فقط",
+                    ),
+                  )}
+                  {btn(
+                    tr(
+                      "Vérifier ce choix",
+                      "Review this choice",
+                      "راجع الاختيار",
+                    ),
+                    () => {
+                      Z(day(suggestion.t));
+                      X(clock(suggestion.t));
+                      result(suggestion.pick.p);
+                    },
+                    "arrow-right",
+                  )}
                 </>,
               )}
+            {!suggestion && options.length > 0 && txt(tr("Places sans conflit de réservation", "No booking conflict", "أماكن بلا حجز متعارض"), 17, true)}
             {options.map(({ p, score, i }, j) => (
               <View key={p}>
                 {box(
@@ -1846,7 +1975,9 @@ export default function Mobile() {
                       <>
                         {txt(p, 27, true)}
                         {txt(
-                          score != null ? score + " %" : free,
+                          score != null
+                            ? score + " %"
+                            : tr("Calendrier", "Calendar", "التقويم"),
                           20,
                           true,
                           accent,
@@ -1914,6 +2045,14 @@ export default function Mobile() {
       case "confirm":
         return (
           <>
+            {fromAI &&
+              note(
+                tr(
+                  "Le score était simulé. Confirmer enregistre cette réservation dans votre compte.",
+                  "The score was simulated. Confirmation saves this booking to your account.",
+                  "التوقع تجريبي والتأكيد يسجل الحجز في حسابك.",
+                ),
+              )}
             {note(
               tr(
                 "Arrivez dans les 10 minutes suivant l’heure réservée pour éviter l’annulation.",
@@ -2214,7 +2353,7 @@ export default function Mobile() {
             {page === "access" && valid && (
               <>
                 {note(
-                  "S" +
+                  virtual ? tr("Simulation • Aucun mouvement physique. Votre ticket sera mis à jour.", "Simulation • Your ticket will change. No physical action.", "محاكاة فقط") : "S" +
                     (r.arrival ? 6 : 5) +
                     " · " +
                     (vs[r.arrival ? 5 : 4] ?? "—") +
@@ -2222,7 +2361,7 @@ export default function Mobile() {
                     d.gates.mode,
                 )}
                 {btn(
-                  tr("Demander l’ouverture", "Request opening", "طلب الفتح"),
+                  virtual ? (r.arrival ? tr("Simuler la sortie","Simulate exit","محاكاة الخروج") : tr("Simuler l’arrivée","Simulate arrival","محاكاة الدخول")) : tr("Demander l’ouverture", "Request opening", "طلب الفتح"),
                   () => passage(r),
                   "unlock",
                 )}
@@ -2709,6 +2848,7 @@ export default function Mobile() {
       case "sensors":
         return (
           <>
+            {virtual && note("ESP32 · "+tr("Mesures physiques uniquement", "Hardware readings only","القياسات الحقيقية"))}
             {demo &&
               note(
                 tr(
